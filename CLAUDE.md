@@ -1,6 +1,6 @@
-# claude-deal-scout
+# agentic-deal-scout
 
-Claude Code plugin for read-only shopping research (Amazon.in, Flipkart, price history).
+Claude Code and OpenCode plugin for read-only shopping research (Amazon.in, Flipkart, price history, brand authenticity).
 
 **Resuming work?** Read the converged plan `docs/planning/DS-1-deal-scout-plugin.md` (v17, `status=converged`),
 then the approved beads in `.beads/DS-1/`. (The beads still cite plan v15 with v15 line numbers —
@@ -101,9 +101,12 @@ in a repo or in this file.
 
 - `.claude-plugin/` — plugin + marketplace manifests. Bump `version` on **every** change to this
   plugin, or an installed cache copy will go stale.
-- `agents/deal-scout.md` — the research subagent (read-only Chrome tools only).
-- `skills/find-best-deal/SKILL.md` — the user-facing entry point.
+- `agents/deal-scout.md` — the Claude Code research subagent (read-only Chrome tools only).
+- `skills/find-best-deal/SKILL.md` — the Claude Code user-facing entry point.
 - `hooks/hooks.json` — `PreToolUse` + `PostToolUse` wiring for the guard.
+- `opencode/` — native OpenCode V2 package: `package.json`, `index.js`, `skills/find-best-deal/SKILL.md`,
+  `agents/deal-scout.md`, `README.md`; `test/opencode.test.js` covers it with a stubbed context.
+- `browsers/*.json` — browser registries with Claude `prefixes` and OpenCode `opencode_prefixes`.
 - `scripts/` — `policy.js`, `guard.js`, `score.js`, `history.js`, `trust.js`, `report.js` (no
   runtime deps).
 - `sites/*.json` — site adapters; `data/sale-calendar.json` — Indian sale windows.

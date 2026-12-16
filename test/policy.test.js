@@ -176,7 +176,7 @@ test('checkTool allows the read-only set, bare or server-prefixed', () => {
   for (const browser of BROWSERS) {
     for (const tool of browser.allow) {
       assert.equal(checkTool(tool, BROWSERS).ok, true, tool);
-      for (const prefix of browser.prefixes) {
+      for (const prefix of [...browser.prefixes, ...browser.opencode_prefixes]) {
         assert.equal(checkTool(`${prefix}${tool}`, BROWSERS).ok, true, `${prefix}${tool}`);
       }
     }
@@ -185,6 +185,35 @@ test('checkTool allows the read-only set, bare or server-prefixed', () => {
 
 test('checkTool strips a second configured prefix', () => {
   assert.deepEqual(checkTool('mcp__Claude_Browser__navigate', BROWSERS), { ok: true, tool: 'navigate' });
+});
+
+test('checkTool strips an OpenCode prefix and returns the bare tool name', () => {
+  assert.deepEqual(checkTool('chrome-devtools_list_pages', BROWSERS), { ok: true, tool: 'list_pages' });
+  assert.deepEqual(checkTool('claude-in-chrome_navigate', BROWSERS), { ok: true, tool: 'navigate' });
+  assert.deepEqual(checkTool('Claude_Browser_navigate', BROWSERS), { ok: true, tool: 'navigate' });
+});
+
+test('checkTool denies an OpenCode-prefixed tool outside the allow set', () => {
+  assert.equal(checkTool('chrome-devtools_click', BROWSERS).ok, false);
+  assert.equal(checkTool('claude-in-chrome_javascript_tool', BROWSERS).ok, false);
+  assert.equal(checkTool('Claude_Browser_javascript_tool', BROWSERS).ok, false);
+});
+
+test('checkTool denies an unconfigured OpenCode server prefix', () => {
+  assert.equal(checkTool('some-other-server_list_pages', BROWSERS).ok, false);
+});
+
+test('checkTool strips both Claude and OpenCode prefixes', () => {
+  for (const browser of BROWSERS) {
+    for (const tool of browser.allow) {
+      for (const prefix of browser.prefixes) {
+        assert.deepEqual(checkTool(`${prefix}${tool}`, BROWSERS), { ok: true, tool });
+      }
+      for (const prefix of browser.opencode_prefixes) {
+        assert.deepEqual(checkTool(`${prefix}${tool}`, BROWSERS), { ok: true, tool });
+      }
+    }
+  }
 });
 
 test('checkTool denies every tool outside the read-only set', () => {

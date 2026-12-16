@@ -8,7 +8,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 
 const GUARD = path.join(__dirname, '..', 'scripts', 'guard.js');
-const AGENT = 'claude-deal-scout:deal-scout';
+const AGENT = 'agentic-deal-scout:deal-scout';
 
 /** Spawn the real guard the way the platform would, and report what it did. */
 function run(mode, payload, { raw, env } = {}) {
@@ -43,7 +43,7 @@ const post = (response, agentType = AGENT) => ({
 test('selftest exits 0', () => {
   const result = run('selftest', undefined, { raw: '' });
   assert.equal(result.code, 0, result.stderr);
-  assert.match(result.stdout, /selftest OK/);
+  assert.equal(result.stdout, 'selftest OK: 60 cases\n');
 });
 
 // ---------------------------------------------------------------------------
@@ -290,6 +290,13 @@ test('a configured browser is stripped and judged, and an unconfigured server is
 // The agent-type scope seam
 // ---------------------------------------------------------------------------
 
+test('the default scope is the renamed plugin namespace, and the old namespace is untouched', () => {
+  // Renamed default: a denied tool is blocked for agentic-deal-scout:deal-scout.
+  assert.equal(run('pre', pre('javascript_tool', undefined, 'agentic-deal-scout:deal-scout')).code, 2);
+  // The old namespace is no longer the default scope, so it is left untouched.
+  assert.equal(run('pre', pre('javascript_tool', undefined, 'claude-deal-scout:deal-scout')).code, 0);
+});
+
 test('DEAL_SCOUT_AGENT_TYPE moves the scope, and the default is unchanged when it is unset', () => {
   const payload = pre('javascript_tool', undefined, 'other-plugin:other');
 
@@ -303,4 +310,23 @@ test('DEAL_SCOUT_AGENT_TYPE moves the scope, and the default is unchanged when i
 
   // ...and the plugin's own agent is no longer in scope.
   assert.equal(run('pre', pre('javascript_tool'), { env: { DEAL_SCOUT_AGENT_TYPE: 'other-plugin:other' } }).code, 0);
+});
+
+test('the Claude skill spawn target matches the exported guard default scope', () => {
+  const { AGENT_TYPE } = require('../scripts/guard');
+  const md = fs.readFileSync(path.join(__dirname, '..', 'skills', 'find-best-deal', 'SKILL.md'), 'utf8');
+  const match = md.match(/Spawn the `([^`]+)` subagent/);
+  assert.ok(match, 'skill must name its subagent spawn target');
+  assert.equal(match[1], AGENT_TYPE);
+  assert.equal(AGENT_TYPE, 'agentic-deal-scout:deal-scout');
+});
+
+test('importing scripts/guard.js does not execute the CLI', () => {
+  const result = spawnSync(process.execPath, ['-e', "require('./scripts/guard.js')"], {
+    cwd: path.join(__dirname, '..'),
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
 });

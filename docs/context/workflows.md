@@ -8,8 +8,12 @@ choice is always "stop loudly" or "degrade honestly", never "retry" or "guess".
 
 ## 1. A full `find-best-deal` run
 
-Entry point: the user invokes `/claude-deal-scout:find-best-deal`. Owner: the **main thread**, which
-orchestrates but never touches the browser ([SKILL.md](../../skills/find-best-deal/SKILL.md)).
+Entry point: on Claude Code the user invokes `/agentic-deal-scout:find-best-deal`
+([SKILL.md](../../skills/find-best-deal/SKILL.md)); on OpenCode the plugin registers the
+`find-best-deal` skill ([opencode/skills/find-best-deal/SKILL.md](../../opencode/skills/find-best-deal/SKILL.md)).
+Owner: the **main thread**, which orchestrates but never touches the browser. The OpenCode skill spawns
+the flat `deal-scout` subagent via `subagent` with `background: false` (foreground) and waits for its
+returned report; the Claude skill spawns `agentic-deal-scout:deal-scout` in the foreground.
 
 ```mermaid
 sequenceDiagram
@@ -58,10 +62,10 @@ call the subagent attempts.
 
 ```mermaid
 flowchart TB
-  P["hook payload on stdin"] --> Scope{"agent_type ==<br/>claude-deal-scout:deal-scout?"}
-  Scope -- no --> Allow["exit 0 — untouched<br/>(ordinary MCP use)"]
+  P["hook payload on stdin<br/>(Claude) / tool event (OpenCode)"] --> Scope{"agent_type == agentic-deal-scout:deal-scout?<br/>(Claude) / session agent == deal-scout? (OpenCode)"}
+  Scope -- no --> Allow["exit 0 / untouched<br/>(ordinary MCP use)"]
   Scope -- yes --> Tool{"checkTool(tool_name, browsers)"}
-  Tool -- "not in the registry's allow" --> Block["exit 2<br/>+ reason on stderr"]
+  Tool -- "not in the registry's allow" --> Block["exit 2 / throw<br/>+ reason"]
   Tool -- ok --> NeedsUrl{"url-bearing tool<br/>(per adapter)?"}
   NeedsUrl -- "yes, no url" --> Block
   NeedsUrl -- "no, or url present" --> HasUrl{"url present?"}
@@ -71,22 +75,27 @@ flowchart TB
   Url -- ok --> Allow
 ```
 
+On OpenCode the same decision runs in `opencode/index.js` via `ctx.tool.hook("execute.before")` and a
+block throws instead of exiting 2; the scope is the session agent resolved with `ctx.session.get`.
 Note the order: the tool is checked first, then the URL. `url_bearing` is per adapter, and the two
 shipped adapters answer differently for the "open a tab" tool (`tabs_create_mcp` no, `new_page` yes)
 — see [api-surface.md](api-surface.md#why-the-two-adapters-disagree-about-url_bearing). A URL is
 checked whenever one is present, **even on a tool that does not normally carry one** — so
-`navigate_page` and a hypothetical `take_snapshot` with a `url` are treated alike. Any throw —
-unparseable stdin, a broken adapter, anything — is caught and becomes exit 2
-([:181-184](../../scripts/guard.js#L181-L184)).
+`navigate_page` and a hypothetical `take_snapshot` with a `url` are treated alike. Any throw in the
+Claude path — unparseable stdin, a broken adapter, anything — is caught and becomes exit 2
+([:181-184](../../scripts/guard.js#L181-L184)); in the OpenCode scoped path a thrown error propagates
+and fails closed.
 
 ## 3. Guard `PostToolUse` — the redirect catch
 
 [`evaluatePost`, guard.js:134-165](../../scripts/guard.js#L134-L165). Under Claude in Chrome
 `navigate`'s response echoes only the *requested* URL, so the landed URL has to be read from a
 `tabs_context_mcp` listing; under chrome-devtools both `navigate_page` and `list_pages` return the
-landed URL directly. Either way `evaluatePost` first gates on the registry's `landing_check` set — it
-scans a tool's response only when the tool is positively identified as landing-checked, which is what
-keeps a link-dense page-read (`read_page`, `take_snapshot`) from blocking every read.
+landed URL directly. On OpenCode `opencode/index.js` maps `ctx.tool.hook("execute.after")` to the
+same `evaluatePost` and throws on a block to discard the result. Either way `evaluatePost` first gates
+on the registry's `landing_check` set — it scans a tool's response only when the tool is positively
+identified as landing-checked, which is what keeps a link-dense page-read (`read_page`,
+`take_snapshot`) from blocking every read.
 
 ```mermaid
 sequenceDiagram
@@ -114,9 +123,12 @@ behaviour. See [docs/SECURITY.md](../../docs/SECURITY.md).
 ## 4. Registry load & validation (fail closed)
 
 Runs on every `report.js` run (`sites/` only) and on every **in-scope** guard invocation (both
-`sites/` and `browsers/`). The guard loads the registries only *after* the `agent_type` scope check,
-so an out-of-scope MCP call never touches one
-([guard.js:315-317](../../scripts/guard.js#L315-L317), [report.js:85](../../scripts/report.js#L85)).
+`sites/` and `browsers/`). The Claude guard loads the registries only *after* the `agent_type` scope
+check ([guard.js:315-317](../../scripts/guard.js#L315-L317), [report.js:85](../../scripts/report.js#L85));
+the OpenCode hooks resolve the registry dirs and load inside each callback after the session-agent
+scope return ([opencode/index.js:110-129](../../opencode/index.js#L110-L129)), so an out-of-scope MCP
+call never touches one. Browser validation also requires unique `opencode_prefixes` alongside the
+Claude `prefixes` (checked in the same shared prefix map).
 
 ```mermaid
 flowchart LR
@@ -124,7 +136,7 @@ flowchart LR
   J -- invalid JSON --> X["throw → exit 2"]
   J --> V["validateSites / validateBrowsers<br/>per-adapter schema"]
   V -- fails --> X
-  V --> S["whole-set checks:<br/>covers ids exist,<br/>non-shop allow vs adversarial paths,<br/>unique prefix + tool per browser"]
+  V --> S["whole-set checks:<br/>covers ids exist,<br/>non-shop allow vs adversarial paths,<br/>unique Claude/OpenCode prefix + tool per browser"]
   S -- fails --> X
   S --> OK["adapters in load order"]
 ```
@@ -133,7 +145,7 @@ This is the plugin's fail-closed posture in one picture: **a bad adapter stops t
 proceeding with a policy you did not intend. If the plugin suddenly refuses everything after a
 `sites/` or `browsers/` edit, the adapter is the first suspect. Details in
 [site-adapters.md](site-adapters.md); the browser registry's own checks are at
-[policy.js:336-392](../../scripts/policy.js#L336-L392).
+[policy.js:342-403](../../scripts/policy.js#L342-L403).
 
 ## 5. Report pipeline — validate, rank, history, trust, merge
 

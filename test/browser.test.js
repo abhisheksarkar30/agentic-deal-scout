@@ -60,6 +60,18 @@ test('each shipped adapter landing-checks its navigation tools, never its page r
   }
 });
 
+test('each shipped browser adapter declares its OpenCode prefixes from the same server names', () => {
+  const derive = (prefixes) => prefixes.map((p) => p.replace(/^mcp__/, '').replace(/__$/, '_'));
+  const byId = Object.fromEntries(
+    loadBrowsers(BROWSERS_DIR).map((b) => [b.id, { prefixes: b.prefixes.slice(), opencode: b.opencode_prefixes.slice() }]),
+  );
+  assert.deepEqual(byId['chrome-devtools'].opencode, ['chrome-devtools_']);
+  assert.deepEqual(byId['claude-in-chrome'].opencode, ['claude-in-chrome_', 'Claude_Browser_']);
+  for (const { prefixes, opencode } of Object.values(byId)) {
+    assert.deepEqual(opencode, derive(prefixes));
+  }
+});
+
 test("the subagent's tool grant matches exactly one shipped adapter", () => {
   // The frontmatter `tools:` list cannot be generated from the registry (it is fixed Markdown), so
   // it can silently drift. This does not generate it — it makes the drift fail loudly, which is the
@@ -87,6 +99,64 @@ test("the subagent's tool grant matches exactly one shipped adapter", () => {
   );
 });
 
+function parsePermissionBlock(md) {
+  const frontmatter = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  assert.ok(frontmatter, 'expected YAML frontmatter');
+  const block = frontmatter[1].match(/^permissions:\s*\r?\n((?:[ \t]+- .+\r?\n?)+)/m);
+  assert.ok(block, 'expected a permissions block');
+  return block[1]
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('- '))
+    .map((line) => {
+      const m = line.match(/^- \{(.+)\}$/);
+      assert.ok(m, `unexpected permission line: ${line}`);
+      const fields = {};
+      for (const part of m[1].split(',')) {
+        const idx = part.indexOf(':');
+        assert.ok(idx > 0, `unexpected permission field: ${part}`);
+        fields[part.slice(0, idx).trim()] = part.slice(idx + 1).trim().replace(/^"|"$/g, '');
+      }
+      assert.deepEqual(Object.keys(fields).sort(), ['action', 'effect', 'resource']);
+      return { action: fields.action, resource: fields.resource, effect: fields.effect };
+    });
+}
+
+test("the OpenCode subagent's static permissions match exactly one shipped adapter's grant", () => {
+  const md = fs.readFileSync(path.join(__dirname, '..', 'opencode', 'agents', 'deal-scout.md'), 'utf8');
+  const permissions = parsePermissionBlock(md);
+  const adapters = loadBrowsers(BROWSERS_DIR);
+
+  const expectedFor = (adapter) => [
+    { action: '*', resource: '*', effect: 'deny' },
+    ...adapter.opencode_prefixes.flatMap((prefix) =>
+      adapter.allow.map((tool) => ({ action: `${prefix}${tool}`, resource: '*', effect: 'allow' })),
+    ),
+  ];
+  assert.equal(permissions[0].action, '*');
+  assert.equal(permissions[0].effect, 'deny');
+
+  const matches = adapters.filter((a) => JSON.stringify(expectedFor(a)) === JSON.stringify(permissions));
+  assert.equal(matches.length, 1, `permissions must match exactly one shipped adapter, matched ${matches.map((m) => m.id)}`);
+  assert.equal(matches[0].id, 'chrome-devtools');
+});
+
+test('the static OpenCode agent is model-independent', () => {
+  const md = fs.readFileSync(path.join(__dirname, '..', 'opencode', 'agents', 'deal-scout.md'), 'utf8');
+  const frontmatter = md.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  assert.ok(frontmatter);
+  assert.doesNotMatch(frontmatter[1], /^model:/m);
+});
+
+test('the static OpenCode skill uses the root token and a foreground subagent call', () => {
+  const md = fs.readFileSync(path.join(__dirname, '..', 'opencode', 'skills', 'find-best-deal', 'SKILL.md'), 'utf8');
+  assert.match(md, /\$\{DEAL_SCOUT_ROOT\}/);
+  assert.match(md, /background:\s*false/);
+  assert.match(md, /`deal-scout`/);
+  assert.doesNotMatch(md, /\$\{CLAUDE_PLUGIN_ROOT\}/);
+  assert.doesNotMatch(md, /claude-deal-scout:deal-scout/);
+});
+
 // ---------------------------------------------------------------------------
 // Synthetic fixtures
 // ---------------------------------------------------------------------------
@@ -98,6 +168,7 @@ function browserEntry(id, over = {}) {
       id,
       label: id,
       prefixes: [`mcp__${id}__`],
+      opencode_prefixes: [`${id}_`],
       allow: ['navigate', 'read_page'],
       url_bearing: ['navigate'],
       landing_check: ['navigate'],
@@ -149,6 +220,16 @@ test('a duplicate server prefix across adapters is rejected', () => {
   assert.throws(() => validateBrowsers([browserEntry('a'), overlapping]), /already claimed by browsers\/a\.json/);
 });
 
+test('a duplicate OpenCode server prefix across adapters is rejected', () => {
+  const overlapping = browserEntry('b', {
+    opencode_prefixes: ['a_'],
+    allow: ['snapshot'],
+    url_bearing: [],
+    landing_check: [],
+  });
+  assert.throws(() => validateBrowsers([browserEntry('a'), overlapping]), /already claimed by browsers\/a\.json/);
+});
+
 test('duplicate adapter ids are rejected', () => {
   assert.throws(
     () => validateBrowsers([browserEntry('a'), browserEntry('a', { allow: ['find'], prefixes: ['mcp__other__'] })]),
@@ -175,6 +256,23 @@ test('a prefix must end in __ and a bare name must not contain it', () => {
       `expected reject for allow ${JSON.stringify(allow)}`,
     );
   }
+});
+
+test('opencode_prefixes must be valid, distinct, and unique across adapters', () => {
+  for (const bad of [undefined, [], [''], ['_'], ['x'], ['mcp__x__'], ['a__b_'], ['a_', 'a_']]) {
+    assert.throws(
+      () => validateBrowsers([browserEntry('a', { opencode_prefixes: bad })]),
+      /opencode_prefixes/,
+      `expected reject for opencode_prefixes ${JSON.stringify(bad)}`,
+    );
+  }
+});
+
+test('validateBrowsers returns copied opencode_prefixes arrays', () => {
+  const entry = browserEntry('a');
+  const [adapter] = validateBrowsers([entry]);
+  entry.data.opencode_prefixes.push('mutated_');
+  assert.deepEqual(adapter.opencode_prefixes, ['a_']);
 });
 
 test('a browser adapter must be a JSON object carrying an id and a label', () => {

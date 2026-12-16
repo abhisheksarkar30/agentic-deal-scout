@@ -11,12 +11,12 @@ Six contracts:
 
 | Contract | Producer → consumer | Source of truth |
 |---|---|---|
-| Agent output envelope (`candidates` / `gaps` / `blocked`) | subagent → skill → `report.js` stdin | [agents/deal-scout.md](../../agents/deal-scout.md) step 6; [report.js:35-46](../../scripts/report.js#L35-L46) |
+| Agent output envelope (`candidates` / `gaps` / `blocked`) | subagent → skill → `report.js` stdin | [agents/deal-scout.md](../../agents/deal-scout.md) step 6 (Claude) / [opencode/agents/deal-scout.md](../../opencode/agents/deal-scout.md) step 6 (OpenCode); [report.js:35-46](../../scripts/report.js#L35-L46) |
 | Candidate object | subagent → `score.js` | [`CANDIDATE_FIELDS`, score.js:54-69](../../scripts/score.js#L54-L69) |
 | `history` sub-object | subagent → `history.js` | [`validate()`, history.js:71-87](../../scripts/history.js#L71-L87) |
 | `trust` sub-object | subagent → `score.js` (**input**) and `trust.js` (**output**) | [`validTrust`, score.js:185-230](../../scripts/score.js#L185-L230), [`validate`, trust.js:123-150](../../scripts/trust.js#L123-L150) |
 | Site adapter (`sites/*.json`) | author → `loadSites` | [`validateSites`, policy.js:206-288](../../scripts/policy.js#L206-L288) → see [site-adapters.md](site-adapters.md) |
-| Browser registry (`browsers/*.json`) | author (and the guard) → `loadBrowsers` | fields `id`, `label`, `prefixes[]`, `allow[]`, `url_bearing[]`, `landing_check[]`, `notes[]` (`url_bearing` and `landing_check` must be subsets of `allow`); [`validateBrowsers`, policy.js:336-392](../../scripts/policy.js#L336-L392) |
+| Browser registry (`browsers/*.json`) | author (and the guard) → `loadBrowsers` | fields `id`, `label`, `prefixes[]`, `opencode_prefixes[]`, `allow[]`, `url_bearing[]`, `landing_check[]`, `notes[]`; `url_bearing` and `landing_check` must be subsets of `allow`; `opencode_prefixes` is required (each entry non-empty, length > 1, one trailing `_`, no `__`) and must be unique across the union of `prefixes` and `opencode_prefixes`; [`validateBrowsers`, policy.js:342-403](../../scripts/policy.js#L342-L403) |
 
 ## Candidate catalogue
 
@@ -172,7 +172,7 @@ keeps `W_PRICE` / `W_RATING` the only things that order the report.
 | Enum | Values | Source |
 |---|---|---|
 | Adapter `kind` | `shop`, `history`, `review` | [policy.js:219-221](../../scripts/policy.js#L219-L221) |
-| Allowed tools (per adapter) | `claude-in-chrome`: `tabs_context_mcp`, `tabs_create_mcp`, `tabs_close_mcp`, `navigate`, `read_page`, `get_page_text`, `find` — `chrome-devtools`: `list_pages`, `select_page`, `new_page`, `navigate_page`, `close_page`, `take_snapshot`, `wait_for` | [browsers/](../../browsers) (`allow` in each adapter) |
+| Allowed tools (per adapter) | `claude-in-chrome`: `tabs_context_mcp`, `tabs_create_mcp`, `tabs_close_mcp`, `navigate`, `read_page`, `get_page_text`, `find` — `chrome-devtools`: `list_pages`, `select_page`, `new_page`, `navigate_page`, `close_page`, `take_snapshot`, `wait_for`; Claude tool names carry `prefixes` (`mcp__<server>__`), OpenCode names carry `opencode_prefixes` (`<server>_`) × `allow` (e.g. `chrome-devtools_list_pages`) | [browsers/](../../browsers) (`allow`, `prefixes`, `opencode_prefixes` in each adapter) |
 | `deny` vocabulary | `add`, `buy`, `checkout`, `signin`, `/ap/`, `/gp/css/`, `payment`, `address`, `order` | [policy.js:29](../../scripts/policy.js#L29) |
 | Offer kinds | `bank`, `coupon`, `exchange` | [score.js:74](../../scripts/score.js#L74) |
 | Flags | `inflated_mrp`, `low_reviews`, `over_budget`, `third_party_seller`, `below_min_rating`, `offer_implausible` | [flagsFor, score.js:347-361](../../scripts/score.js#L347-L361) |
