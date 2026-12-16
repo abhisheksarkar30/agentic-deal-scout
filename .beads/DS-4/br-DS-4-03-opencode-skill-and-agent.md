@@ -10,7 +10,7 @@ contract), §5.1/§5.2 (skill/agent drift and grant tests), §5.4 (negative cont
 - **Priority**: P0 (critical — the OpenCode skill and subagent are the OpenCode user-facing surface;
   the static `permissions` block is the sole grant selector for both fallback and dynamic
   registration)
-- **Status**: pending
+- **Status**: done
 - **Original Estimate**: 1h15m
 - **Dependencies**: br-DS-4-01, br-DS-4-02
 - **Blocks**: br-DS-4-04, br-DS-4-05
@@ -148,3 +148,22 @@ own.
 - `opencode/skills/find-best-deal/SKILL.md` (create)
 - `opencode/agents/deal-scout.md` (create)
 - `test/browser.test.js` (modify — append static OpenCode grant and no-model assertions)
+
+## Review Notes
+
+- Created `opencode/skills/find-best-deal/SKILL.md` (name/description only; `${DEAL_SCOUT_ROOT}` in
+  all three shell commands; flat `deal-scout` spawned via OpenCode `subagent` with `background: false`;
+  no old Claude placeholders/tool names) and `opencode/agents/deal-scout.md` (V2 `mode: subagent`,
+  exact ordered deny-all + seven `chrome-devtools_*` permissions, no `model:` key, body adapted to
+  OpenCode tool names and maintenance note).
+- `test/browser.test.js` gained a small permissions-block parser, the exact ordered static grant
+  equality test (matching exactly one shipped adapter — `chrome-devtools`), static no-model test, and
+  static skill token/foreground test. Parser handles unquoted `deny` in the deny-all rule.
+- Verified: `npm test` → 188/188 pass (after parser fix); `node scripts/guard.js selftest` → exit 0,
+  `selftest OK: 60 cases`. Static grep: no `${CLAUDE_PLUGIN_ROOT}`, `claude-deal-scout:deal-scout`,
+  `mcp__`, or `model:` in the OpenCode files.
+- Negative control 4: removing the seven allow lines made
+  `the OpenCode subagent's static permissions match exactly one shipped adapter's grant` fail
+  (`permissions must match exactly one shipped adapter, matched []`); restored.
+- Negative control 5: removing the deny-all rule made the same test fail (`expected: '*'`); restored.
+- No live OpenCode runtime claimed; static fallback has permissions grant only, no guard hooks.
