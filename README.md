@@ -1,9 +1,9 @@
-# claude-deal-scout
+# agentic-deal-scout
 
-A Claude Code plugin that researches shopping sites (Amazon.in, Flipkart) to find the best deal and best
-product for a given requirement — comparing it against your wishlist, cart, and saved-for-later items on
-sites you're already logged into, plus price history: when the price was usually lowest and when the next
-dip can be expected.
+A Claude Code and OpenCode plugin that researches shopping sites (Amazon.in, Flipkart) to find the best
+deal and best product for a given requirement — comparing it against your wishlist, cart, and
+saved-for-later items on sites you're already logged into, plus price history: when the price was usually
+lowest and when the next dip can be expected.
 
 **Read-only.** It cannot buy anything, change your account, or handle your credentials. Nothing is ever
 added to a cart or wishlist, and no order or payment page is opened.
@@ -13,12 +13,13 @@ adding a file — no code change.
 
 ## Install
 
-This is a Claude Code plugin, installed from this repo as a local `directory` marketplace:
+This is a Claude Code and OpenCode plugin. On Claude Code, install it from this repo as a local
+`directory` marketplace:
 
 ```bash
 # from the repo root
 claude plugin marketplace add ./
-claude plugin install claude-deal-scout@claude-deal-scout
+claude plugin install agentic-deal-scout@agentic-deal-scout
 ```
 
 Then restart, or run `/reload-plugins`, so the hooks load.
@@ -34,7 +35,7 @@ extension — and the Claude in Chrome extension. The browser is configuration, 
 ## Use
 
 ```
-/claude-deal-scout:find-best-deal
+/agentic-deal-scout:find-best-deal
 ```
 
 1. **Say what you're looking for.** Budget, must-haves, brands to avoid, any cards or offers you actually
@@ -239,11 +240,11 @@ only** a file, because the subagent's tool grant is fixed Markdown. Three steps:
 
 3. **Reload.** Restart, or run `/reload-plugins`. If you installed from a marketplace, also bump
    `version` in `.claude-plugin/plugin.json` and run
-   `claude plugin update claude-deal-scout@claude-deal-scout` — that is what refreshes the *cache* copy.
+   `claude plugin update agentic-deal-scout@agentic-deal-scout` — that is what refreshes the *cache* copy.
 
    > Measured on Claude Code 2.1.287 rather than assumed: for a `directory`-source marketplace the harness
    > reads hooks from the **checkout**, not the cache — a `--debug-file` run records
-   > `Read hooks.json for plugin claude-deal-scout (enabled=true): <your checkout>/hooks/hooks.json`. A hook
+   > `Read hooks.json for plugin agentic-deal-scout (enabled=true): <your checkout>/hooks/hooks.json`. A hook
    > edit in a local checkout is therefore live before any `plugin update`. Keep bumping the version anyway;
    > it is what keeps the cache copy honest for anyone installing it the other way.
 

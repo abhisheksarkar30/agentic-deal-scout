@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Read-only policy for claude-deal-scout: which browser tools the research subagent may call, and
+ * Read-only policy for agentic-deal-scout: which browser tools the research subagent may call, and
  * which URLs it may visit.
  *
  * Pure functions and no I/O beyond reading `sites/*.json` (the URL policy) and `browsers/*.json`

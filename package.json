@@ -1,8 +1,8 @@
 {
-  "name": "claude-deal-scout",
-  "version": "0.1.0",
+  "name": "agentic-deal-scout",
+  "version": "0.2.0",
   "private": true,
-  "description": "Read-only shopping research plugin for Claude Code (Amazon.in, Flipkart, price history).",
+  "description": "Read-only shopping research plugin for Claude Code and OpenCode (Amazon.in, Flipkart, price history, brand authenticity).",
   "license": "MIT",
   "type": "commonjs",
   "scripts": {

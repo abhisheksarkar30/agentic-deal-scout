@@ -1,6 +1,6 @@
-# claude-deal-scout
+# agentic-deal-scout
 
-Claude Code plugin for read-only shopping research (Amazon.in, Flipkart, price history).
+Claude Code and OpenCode plugin for read-only shopping research (Amazon.in, Flipkart, price history, brand authenticity).
 
 **Resuming work?** Read the converged plan `docs/planning/DS-1-deal-scout-plugin.md` (v17, `status=converged`),
 then the approved beads in `.beads/DS-1/`. (The beads still cite plan v15 with v15 line numbers —

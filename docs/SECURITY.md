@@ -1,4 +1,4 @@
-# Security model — claude-deal-scout
+# Security model — agentic-deal-scout
 
 This plugin reads shopping pages from the user's own logged-in browser session and returns a report. It
 cannot buy anything, change any account state, or handle credentials. This document explains what that
@@ -93,7 +93,7 @@ independent of the agent behaving.
 
 ### R3 — Main thread driving Chrome unguarded
 
-**Mitigation.** The guard acts only when `agent_type === "claude-deal-scout:deal-scout"` (the default;
+**Mitigation.** The guard acts only when `agent_type === "agentic-deal-scout:deal-scout"` (the default;
 `DEAL_SCOUT_AGENT_TYPE` can move it, which is a portability seam for a harness that names agents
 differently — see `scripts/guard.js`), and the skill instructs the main thread never to drive Chrome
 itself.
@@ -210,7 +210,7 @@ touches their browser.
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/guard.js" selftest` exits 0.
 2. **Log in** to Amazon.in and Flipkart manually in the connected Chrome window. Do not give the agent
    credentials.
-3. **Run** `/claude-deal-scout:find-best-deal` with a simple requirement.
+3. **Run** `/agentic-deal-scout:find-best-deal` with a simple requirement.
 4. **Confirm nothing was bought or changed** — check both carts, both wishlists, and that no order or
    payment page was opened.
 5. **Confirm an off-allowlist page is discarded** — have the agent navigate somewhere that redirects off

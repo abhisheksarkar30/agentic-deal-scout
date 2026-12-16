@@ -29,7 +29,7 @@ const { checkTool, checkUrl, loadBrowsers, loadSites } = require('./policy');
  * `DEAL_SCOUT_AGENT_TYPE` overrides the scope. Portability seam, not a knob — see Review Notes.
  * The default is the plugin-namespaced name Claude Code synthesises for this subagent.
  */
-const AGENT_TYPE = process.env.DEAL_SCOUT_AGENT_TYPE || 'claude-deal-scout:deal-scout';
+const AGENT_TYPE = process.env.DEAL_SCOUT_AGENT_TYPE || 'agentic-deal-scout:deal-scout';
 
 /** Is `bare` a tool whose `tool_input` must carry a `url`, per the loaded browsers? */
 function isUrlBearing(bare, browsers) {
@@ -62,7 +62,7 @@ const BROWSERS_DIR = process.env.DEAL_SCOUT_BROWSERS_DIR || path.join(__dirname,
 const ALLOW = { code: 0, stdout: '', stderr: '' };
 
 function blocked(reason) {
-  return { code: EXIT_BLOCKED, stdout: '', stderr: `claude-deal-scout guard: ${reason}\n` };
+  return { code: EXIT_BLOCKED, stdout: '', stderr: `deal-scout guard: ${reason}\n` };
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +179,7 @@ function evaluate(mode, payload, adapters, browsers) {
 
 /** An unparseable payload, a broken adapter or any other throw must block, not pass. */
 function failClosed(err) {
-  process.stderr.write(`claude-deal-scout guard: ${err && err.message ? err.message : String(err)}\n`);
+  process.stderr.write(`deal-scout guard: ${err && err.message ? err.message : String(err)}\n`);
   return EXIT_BLOCKED;
 }
 

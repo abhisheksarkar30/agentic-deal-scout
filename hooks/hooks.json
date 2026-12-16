@@ -1,5 +1,5 @@
 {
-  "description": "Path-allowlist guard for the claude-deal-scout research subagent. Matches every MCP tool call, so that no browser's server name has to be enumerated here; the guard itself is scoped, and returns allow immediately for any agent_type other than claude-deal-scout:deal-scout. See scripts/policy.js (browsers/*.json) for what is actually permitted.",
+  "description": "Path-allowlist guard for the agentic-deal-scout research subagent. Matches every MCP tool call, so that no browser's server name has to be enumerated here; the guard itself is scoped, and returns allow immediately for any agent_type other than agentic-deal-scout:deal-scout. See scripts/policy.js (browsers/*.json) for what is actually permitted.",
   "hooks": {
     "PreToolUse": [
       {

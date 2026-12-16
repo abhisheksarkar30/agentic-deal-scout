@@ -9,7 +9,7 @@ not-touched), §6 R3, §7 bead 01. Repo `D:\github\claude-deal-scout`; this bead
 - **Bead ID**: br-DS-4-01
 - **Priority**: P0 (critical — repo-wide rename, destructive, and prerequisite for the OpenCode
   package/docs naming; must run from outside the repo cwd on Windows)
-- **Status**: pending
+- **Status**: done
 - **Original Estimate**: 1h45m
 - **Dependencies**: None
 - **Blocks**: br-DS-4-03, br-DS-4-04, br-DS-4-05
@@ -147,3 +147,28 @@ so the safe external sequence is mandatory.
 - `test/guard.test.js` (modify — `AGENT`, exact selftest assertion, default-scope coverage)
 - remote/path metadata: GitHub repo rename/About description; local `origin` URL; checkout directory
   move (no file content beyond the repository)
+
+## Review Notes
+
+- GitHub repo renamed to `abhisheksarkar30/agentic-deal-scout`; About description updated to
+  "Read-only shopping research for Claude Code and OpenCode: Amazon.in and Flipkart, with
+  price-history verdicts and brand-authenticity evidence."; local `origin` now points at
+  `https://github.com/abhisheksarkar30/agentic-deal-scout.git`.
+- Live-name rename applied across manifests, package, README, CLAUDE, hooks description, Claude skill
+  spawn target, policy header, guard default scope/error prefix, SECURITY live refs, and guard tests.
+  Historical plans/beads and `docs/context/*` untouched as specified.
+- **Deviation — local checkout directory move blocked.** `Rename-Item D:\github\claude-deal-scout
+  D:\github\agentic-deal-scout` failed twice (`The process cannot access the file because it is being
+  used by another process`) from outside the repo cwd even after moving the OpenCode session to
+  `D:\github`; the running OpenCode server/pty process still holds the directory handle. Did not
+  force-delete/recreate the checkout. File work remains in `D:\github\claude-deal-scout` until the
+  holder releases; remote + manifests are renamed. Suggested completion: close/reload OpenCode and
+  rename the folder from `D:\github`, then re-open at `D:\github\agentic-deal-scout`.
+- Verified from the checkout: `npm test` → 177/177 pass; `node scripts/guard.js selftest` → exit 0,
+  `selftest OK: 60 cases`. Explicit guard checks: `agentic-deal-scout:deal-scout` denied tool exits 2;
+  old `claude-deal-scout:deal-scout` exits 0.
+- Negative control (plan §5.4 control 8): reverting `AGENT_TYPE` to the old namespace made
+  `the default scope is the renamed plugin namespace, and the old namespace is untouched` fail with
+  `expected: 2`; restored, diff clean.
+- Open follow-up: sibling `abs-deal-scout` still mentions `claude-deal-scout`; left untouched per
+  bead scope (noted for PR).

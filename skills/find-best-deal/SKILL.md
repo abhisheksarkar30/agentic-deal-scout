@@ -60,7 +60,7 @@ Windows plugin-root backslash is not eaten as an escape sequence):
 node -e "console.log(JSON.stringify(require(process.argv[1]).loadSites(process.argv[2])))" "${CLAUDE_PLUGIN_ROOT}/scripts/policy" "${CLAUDE_PLUGIN_ROOT}/sites"
 ```
 
-Spawn the `claude-deal-scout:deal-scout` subagent **in the foreground**, passing it the requirement and
+Spawn the `agentic-deal-scout:deal-scout` subagent **in the foreground**, passing it the requirement and
 the adapter contents in the prompt. It has only the configured read-only browser tools.
 
 **The main thread never drives Chrome itself.** The guard hook is scoped to the subagent's `agent_type`;
