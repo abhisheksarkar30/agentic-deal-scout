@@ -10,7 +10,7 @@ by br-DS-4-01).
 - **Bead ID**: br-DS-4-04
 - **Priority**: P0 (critical — this is the native OpenCode install and the only mechanical guard on
   OpenCode; without the `require.main` refactor the plugin would exit the OpenCode server on import)
-- **Status**: pending
+- **Status**: done
 - **Original Estimate**: 1h45m
 - **Dependencies**: br-DS-4-01, br-DS-4-02, br-DS-4-03
 - **Blocks**: br-DS-4-05
@@ -224,3 +224,34 @@ semantics remain a documented residual, not a claim.
   scoped tool hooks)
 - `test/opencode.test.js` (create — stubbed-context suite + metadata pin)
 - `test/guard.test.js` (modify — append exported `AGENT_TYPE` spawn pin and safe-import assertion)
+
+## Review Notes
+
+- Refactored `scripts/guard.js` to run `main()` only under `require.main === module` and export
+  `{ AGENT_TYPE, evaluatePre, evaluatePost, collectUrls }`; CLI contract and 60-case selftest intact.
+- Added `opencode/package.json` (ESM, private, zero deps, exports `./index.js`, name/version pinned)
+  and `opencode/index.js` (default `{ id: "deal-scout", setup }`): parses the static OpenCode skill
+  and agent files, registers skill with repo-root substitution, registers agent verbatim with static
+  permissions/no `model`, and wires scoped `execute.before`/`execute.after` hooks. Registry dirs are
+  resolved per callback after the `sessionAgent` scope gate; setup reads no registry. Returns cleanup
+  disposing hook registrations.
+- Added `test/opencode.test.js` (stubbed OpenCode context) covering registration, root substitution,
+  update-existing skill path, agent fields/static permissions/no-model, scoped pre/post policy,
+  scope-before-load/per-call env, post landing blocks and non-landing skip, session-lookup fail-open
+  branches, and the DS-4 metadata pin. Appended guard spawn pin + safe-import tests to
+  `test/guard.test.js`.
+- Also fixed a prose occurrence of the literal `${DEAL_SCOUT_ROOT}` inside
+  `opencode/skills/find-best-deal/SKILL.md` (exposed by control 6's output): replacing every token
+  turned the sentence into the repo path. The prose now says "root placeholder"; the three shell
+  commands still contain the real token.
+- Verified: `npm test` → 199/199 pass; `node scripts/guard.js selftest` → exit 0,
+  `selftest OK: 60 cases`; `node -e "require('./scripts/guard.js')"` exits 0 with no output.
+- Negative controls: (2) removing session scope made `execute.before scopes to deal-scout...` fail;
+  (3) removing root substitution made `the registered skill substitutes...` fail; (6) changing
+  `background: false` to `true` made the same registered-skill assertion fail; (7) removing post
+  block handling made `execute.after blocks off-allowlist landings...` fail with `Missing expected
+  rejection`; (9) reverting the Claude skill spawn target made `the Claude skill spawn target matches
+  the exported guard default scope` fail. All restored, diff clean.
+- Live OpenCode V2 loading, Code Mode/direct MCP exposure, foreground `subagent` report delivery and
+  real `execute.before/after` error propagation remain unverified by automated tests (residual R13,
+  manual checklist in br-DS-4-05).

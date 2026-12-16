@@ -18,7 +18,7 @@ node "${DEAL_SCOUT_ROOT}/scripts/guard.js" selftest
 ```
 
 It must exit 0. This also proves `node` exists — the one failure the hook itself cannot cover. If it
-fails, stop and show the user the error; do not proceed. The plugin substitutes `${DEAL_SCOUT_ROOT}`
+fails, stop and show the user the error; do not proceed. The plugin substitutes the root placeholder
 with the absolute repo root when it registers this skill; a static fallback copy must have the token
 replaced before use.
 

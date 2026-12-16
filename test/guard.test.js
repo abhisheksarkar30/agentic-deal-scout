@@ -311,3 +311,22 @@ test('DEAL_SCOUT_AGENT_TYPE moves the scope, and the default is unchanged when i
   // ...and the plugin's own agent is no longer in scope.
   assert.equal(run('pre', pre('javascript_tool'), { env: { DEAL_SCOUT_AGENT_TYPE: 'other-plugin:other' } }).code, 0);
 });
+
+test('the Claude skill spawn target matches the exported guard default scope', () => {
+  const { AGENT_TYPE } = require('../scripts/guard');
+  const md = fs.readFileSync(path.join(__dirname, '..', 'skills', 'find-best-deal', 'SKILL.md'), 'utf8');
+  const match = md.match(/Spawn the `([^`]+)` subagent/);
+  assert.ok(match, 'skill must name its subagent spawn target');
+  assert.equal(match[1], AGENT_TYPE);
+  assert.equal(AGENT_TYPE, 'agentic-deal-scout:deal-scout');
+});
+
+test('importing scripts/guard.js does not execute the CLI', () => {
+  const result = spawnSync(process.execPath, ['-e', "require('./scripts/guard.js')"], {
+    cwd: path.join(__dirname, '..'),
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '');
+});

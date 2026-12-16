@@ -369,4 +369,6 @@ function main() {
   process.exit(code);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { AGENT_TYPE, evaluatePre, evaluatePost, collectUrls };
