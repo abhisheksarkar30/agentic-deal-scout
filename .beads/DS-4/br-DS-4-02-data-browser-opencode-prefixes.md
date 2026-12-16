@@ -9,7 +9,7 @@ independent of the rename).
 - **Bead ID**: br-DS-4-02
 - **Priority**: P0 (critical — OpenCode tool calls arrive as `<server>_<tool>`; without this the
   guard denies or mis-scopes every OpenCode browser call)
-- **Status**: pending
+- **Status**: done
 - **Original Estimate**: 1h
 - **Dependencies**: None
 - **Blocks**: br-DS-4-03, br-DS-4-04
@@ -140,3 +140,23 @@ existing “who owns this name?” invariant.
   functions unchanged in shape)
 - `test/policy.test.js` (modify — OpenCode `checkTool` cases)
 - `test/browser.test.js` (modify — fixture, shipped prefixes, validation/uniqueness/copy cases)
+
+## Review Notes
+
+- Added `opencode_prefixes` to both shipped browser adapters (`chrome-devtools_`;
+  `claude-in-chrome_`, `Claude_Browser_`); `validateBrowsers` validates shape (non-empty, length > 1,
+  one trailing `_`, no `__`), per-list uniqueness, and cross-adapter uniqueness via the shared prefix
+  map; returned adapters copy the array; `checkTool` strips Claude and OpenCode prefixes from the
+  same union loop.
+- Cross-kind Claude/OpenCode collision test is not implementable with valid inputs: valid Claude
+  prefixes end in `__`, valid OpenCode prefixes forbid `__`; tested malformed shapes including
+  Claude-shaped values and duplicate OpenCode prefixes across adapters instead (recorded as the
+  resolved plan ambiguity).
+- Verified: `npm test` → 185/185 pass; `node scripts/guard.js selftest` → `selftest OK: 60 cases`.
+  Direct `checkTool` checks: `chrome-devtools_list_pages` → `{ok:true,tool:'list_pages'}`;
+  `chrome-devtools_click` → denied; `some-other-server_list_pages` → denied; loaded
+  `opencode_prefixes` match expected arrays.
+- Negative control (plan §5.4 control 1): removing OpenCode prefix stripping from `checkTool` made
+  `checkTool strips an OpenCode prefix and returns the bare tool name` fail (`expected:
+  { ok: true, tool: 'list_pages' }`); restored, diff clean.
+- No OpenCode runtime execution claimed; live behavior remains residual R13 / manual checklist.

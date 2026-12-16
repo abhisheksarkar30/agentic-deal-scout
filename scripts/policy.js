@@ -74,7 +74,7 @@ function checkTool(tool, browsers) {
   if (typeof tool !== 'string' || tool === '') return deny('tool call carries no tool name');
 
   let bare = tool;
-  for (const prefix of browsers.flatMap((b) => b.prefixes)) {
+  for (const prefix of browsers.flatMap((b) => [...b.prefixes, ...b.opencode_prefixes])) {
     if (tool.startsWith(prefix)) {
       bare = tool.slice(prefix.length);
       break;
@@ -315,6 +315,11 @@ function isPrefix(v) {
   return isNonEmptyString(v) && v.endsWith('__');
 }
 
+/** OpenCode names MCP tools `<server>_<tool>`: one trailing `_`, no embedded `__`. */
+function isOpenCodePrefix(v) {
+  return isNonEmptyString(v) && v.length > 1 && v.endsWith('_') && !v.includes('__');
+}
+
 /** A bare tool name — what is left after the prefix is stripped. Never itself contains `__`. */
 function isBareToolName(v) {
   return isNonEmptyString(v) && !v.includes('__');
@@ -344,12 +349,15 @@ function validateBrowsers(entries) {
     const where = `browsers/${file}`;
     if (!data || typeof data !== 'object' || Array.isArray(data)) fail(where, 'adapter must be a JSON object');
 
-    const { id, label, prefixes, allow, url_bearing, landing_check, notes } = data;
+    const { id, label, prefixes, opencode_prefixes, allow, url_bearing, landing_check, notes } = data;
     if (!isNonEmptyString(id)) fail(where, 'missing string "id"');
     if (seenIds.has(id)) fail(where, `duplicate adapter id "${id}" (also in browsers/${seenIds.get(id)})`);
     if (!isNonEmptyString(label)) fail(where, 'missing string "label"');
     if (!isUniqueStringList(prefixes, isPrefix)) {
       fail(where, '"prefixes" must be a non-empty array of distinct strings, each ending in "__"');
+    }
+    if (!isUniqueStringList(opencode_prefixes, isOpenCodePrefix)) {
+      fail(where, '"opencode_prefixes" must be a non-empty array of distinct strings, each ending in one "_" and containing no "__"');
     }
     if (!isUniqueStringList(allow, isBareToolName)) {
       fail(where, '"allow" must be a non-empty array of distinct bare tool names');
@@ -364,7 +372,7 @@ function validateBrowsers(entries) {
       }
     }
 
-    for (const prefix of prefixes) {
+    for (const prefix of [...prefixes, ...opencode_prefixes]) {
       if (seenPrefixes.has(prefix)) {
         fail(where, `server prefix "${prefix}" is already claimed by browsers/${seenPrefixes.get(prefix)}`);
       }
@@ -382,6 +390,7 @@ function validateBrowsers(entries) {
       id,
       label,
       prefixes: prefixes.slice(),
+      opencode_prefixes: opencode_prefixes.slice(),
       allow: allow.slice(),
       url_bearing: url_bearing.slice(),
       landing_check: landing_check.slice(),

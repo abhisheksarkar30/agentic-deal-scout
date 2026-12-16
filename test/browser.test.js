@@ -60,6 +60,18 @@ test('each shipped adapter landing-checks its navigation tools, never its page r
   }
 });
 
+test('each shipped browser adapter declares its OpenCode prefixes from the same server names', () => {
+  const derive = (prefixes) => prefixes.map((p) => p.replace(/^mcp__/, '').replace(/__$/, '_'));
+  const byId = Object.fromEntries(
+    loadBrowsers(BROWSERS_DIR).map((b) => [b.id, { prefixes: b.prefixes.slice(), opencode: b.opencode_prefixes.slice() }]),
+  );
+  assert.deepEqual(byId['chrome-devtools'].opencode, ['chrome-devtools_']);
+  assert.deepEqual(byId['claude-in-chrome'].opencode, ['claude-in-chrome_', 'Claude_Browser_']);
+  for (const { prefixes, opencode } of Object.values(byId)) {
+    assert.deepEqual(opencode, derive(prefixes));
+  }
+});
+
 test("the subagent's tool grant matches exactly one shipped adapter", () => {
   // The frontmatter `tools:` list cannot be generated from the registry (it is fixed Markdown), so
   // it can silently drift. This does not generate it — it makes the drift fail loudly, which is the
@@ -98,6 +110,7 @@ function browserEntry(id, over = {}) {
       id,
       label: id,
       prefixes: [`mcp__${id}__`],
+      opencode_prefixes: [`${id}_`],
       allow: ['navigate', 'read_page'],
       url_bearing: ['navigate'],
       landing_check: ['navigate'],
@@ -149,6 +162,16 @@ test('a duplicate server prefix across adapters is rejected', () => {
   assert.throws(() => validateBrowsers([browserEntry('a'), overlapping]), /already claimed by browsers\/a\.json/);
 });
 
+test('a duplicate OpenCode server prefix across adapters is rejected', () => {
+  const overlapping = browserEntry('b', {
+    opencode_prefixes: ['a_'],
+    allow: ['snapshot'],
+    url_bearing: [],
+    landing_check: [],
+  });
+  assert.throws(() => validateBrowsers([browserEntry('a'), overlapping]), /already claimed by browsers\/a\.json/);
+});
+
 test('duplicate adapter ids are rejected', () => {
   assert.throws(
     () => validateBrowsers([browserEntry('a'), browserEntry('a', { allow: ['find'], prefixes: ['mcp__other__'] })]),
@@ -175,6 +198,23 @@ test('a prefix must end in __ and a bare name must not contain it', () => {
       `expected reject for allow ${JSON.stringify(allow)}`,
     );
   }
+});
+
+test('opencode_prefixes must be valid, distinct, and unique across adapters', () => {
+  for (const bad of [undefined, [], [''], ['_'], ['x'], ['mcp__x__'], ['a__b_'], ['a_', 'a_']]) {
+    assert.throws(
+      () => validateBrowsers([browserEntry('a', { opencode_prefixes: bad })]),
+      /opencode_prefixes/,
+      `expected reject for opencode_prefixes ${JSON.stringify(bad)}`,
+    );
+  }
+});
+
+test('validateBrowsers returns copied opencode_prefixes arrays', () => {
+  const entry = browserEntry('a');
+  const [adapter] = validateBrowsers([entry]);
+  entry.data.opencode_prefixes.push('mutated_');
+  assert.deepEqual(adapter.opencode_prefixes, ['a_']);
 });
 
 test('a browser adapter must be a JSON object carrying an id and a label', () => {

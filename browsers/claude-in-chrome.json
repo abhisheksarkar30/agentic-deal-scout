@@ -2,6 +2,7 @@
   "id": "claude-in-chrome",
   "label": "Claude in Chrome",
   "prefixes": ["mcp__claude-in-chrome__", "mcp__Claude_Browser__"],
+  "opencode_prefixes": ["claude-in-chrome_", "Claude_Browser_"],
   "allow": [
     "tabs_context_mcp",
     "tabs_create_mcp",

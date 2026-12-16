@@ -2,6 +2,7 @@
   "id": "chrome-devtools",
   "label": "Chrome DevTools MCP (any Chromium browser)",
   "prefixes": ["mcp__chrome-devtools__"],
+  "opencode_prefixes": ["chrome-devtools_"],
   "allow": [
     "list_pages",
     "select_page",
