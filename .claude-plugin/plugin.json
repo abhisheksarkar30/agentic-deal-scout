@@ -1,6 +1,6 @@
 {
   "name": "agentic-deal-scout",
-  "version": "0.2.0",
+  "version": "0.2.4",
   "description": "Read-only shopping research for Claude Code and OpenCode: best product and best deal for a requirement across Amazon.in and Flipkart, compared against your own wishlist/cart/saved-for-later, plus price-history buy-or-wait verdicts and brand-authenticity evidence. India only.",
   "author": {
     "name": "abhisheksarkar30"

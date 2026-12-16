@@ -35,14 +35,15 @@ sequenceDiagram
   S->>A: spawn foreground + requirement + adapters
   A->>C: read cart / wishlist / saved (per adapter)
   A->>C: search, shortlist ≤5/site, open product pages
-  A->>C: history lookup per candidate (no adapter ships → skipped)
-  A->>C: off-site review lookup per candidate (no adapter ships → skipped)
+  A->>C: read delivery/location text against pin_code (if given; read-only)
+  A->>C: history lookup per candidate via spendmitra title-slug
+  A->>C: off-site review lookup per candidate via 91mobiles title-slug
   C-->>A: page text (untrusted)
   A-->>S: one fenced JSON: candidates / gaps / blocked
   Note over S,A: every browser call above passed through guard pre/post
   S->>R: stdin = agent JSON, --requirement '<json>'
   R-->>S: merged report JSON
-  S->>U: best product, best deal, table, own lists, history, authenticity, flags, gaps, blocked
+  S->>U: best product, best deal, linked table, own lists, history, delivery, authenticity, flags, gaps, blocked
   Note over S,U: "nothing was bought or changed"
 ```
 
@@ -210,10 +211,11 @@ documented as a real answer rather than a failure.
 
 ### Status of this flow today
 
-**It never runs.** No history adapter ships, so no candidate ever carries a `history` key, every
-call returns `null`, and the report shows a "no price history found" gap. The engine is fully
-implemented and pinned by 24 tests; only the data source is missing —
-[site-adapters.md](site-adapters.md#no-history-or-review-adapter-ships-today).
+The shipped `spendmitra` history adapter feeds this flow when its title-slug page resolves and
+renders the four values with dates. A missing lookup (404 or missing values) still degrades to
+`history` omitted plus a "no price history found" gap and `no_signal` — as seen in the 2026-12-16
+phone run where every SpendMitra lookup returned "Product not found" — see
+[site-adapters.md](site-adapters.md#shipped-history-adapter-spendmitra).
 
 ## 7. Brand-authenticity ladder
 
@@ -254,8 +256,8 @@ Five things about this flow are load-bearing:
   on one site group for display but are not peers here; the check needs a *different* site
   ([peerSets, trust.js:250-273](../../scripts/trust.js#L250-L273)).
 - **Degradation is silent and by design.** A candidate with no `trust` input yields `null`; the
-  off-site half is absent for every candidate because no review adapter ships. Neither is an error and
-  neither is a gap note.
+  off-site half is absent whenever the shipped `91mobiles` lookup is unavailable/404/blocked. Neither
+  is an error and neither is a gap note.
 
 **Retries:** none — the ladder always returns one of exactly four labels, so there is nothing to retry
 and no "unknown" state.

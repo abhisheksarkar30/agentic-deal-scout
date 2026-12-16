@@ -35,6 +35,7 @@ Establish, asking **only** for what the user has not already told you:
 - budget, if any
 - must-haves
 - brands to avoid
+- delivery pin code, if delivery availability matters
 - `eligible_conditions` — cards or offers the user actually holds (only these can unlock a conditional
   offer)
 - a deadline, if they are buying by a certain date — this is what makes a buy-now-or-wait answer possible
@@ -47,9 +48,10 @@ with whatever they supply.
 Ask the user to sign in to the shop sites themselves, in the browser window the subagent drives. With the
 Chrome DevTools MCP that is a browser window this plugin opens for the purpose, which starts signed out —
 expect this to be a first-run step rather than a surprise. **Never ask for credentials**, and never type or
-handle them. If they would rather not log in, say
-plainly that the cart / wishlist / saved-for-later comparison will be skipped and the run will use public
-results only — then continue.
+handle them. If the user gave a delivery pin code, also ask them to set that pin code in the same browser
+window — the agent cannot click or type a pin code to change the location. If they would rather not log in
+or set a pin, say plainly that the cart / wishlist / saved-for-later comparison and/or pin-code delivery
+check will be skipped and the run will use public results only — then continue.
 
 ## 3. Run the research agent
 
@@ -77,8 +79,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/report.js" --requirement '<requirement-json>
 ```
 
 `<requirement-json>` is the step-1 requirement as one JSON object — for example
-`'{"budget":50000,"eligible_conditions":["hdfc-credit-card"],"deadline":"2026-11-30"}'` — with any key
-the user did not supply left out; if the user supplied none of them, omit the flag. **The agent's JSON
+`'{"budget":50000,"eligible_conditions":["hdfc-credit-card"],"deadline":"2026-11-30","pin_code":"700059"}'` — with any key
+the user did not supply left out; if the user supplied none of them, omit the flag.
+Pass the pin code to the subagent too; the scoring script ignores it, but the agent uses it to fill
+candidate `delivery`. **The agent's JSON
 carries only `candidates`, `gaps` and `blocked`, so the requirement is not in it**; without this flag the
 budget gate, the `over_budget` flag and both deadline-dependent verdict branches never fire.
 
@@ -93,23 +97,33 @@ show the user the error rather than presenting a partial report as if it were co
 
 Report, in this order:
 
-- **Best product** and **best deal** — they can differ; say so when they do. If either is `null`, say
-  plainly that nothing qualified and why (the report carries the reason).
-- **Comparison table** of all candidates, including ones excluded by the must-haves gate. Show
-  `must_haves_met: false` **with** its `must_haves_reason`, so the user can see exactly why something was
-  set aside. Never drop an excluded candidate from the table — including items from the user's own cart,
-  wishlist or saved list, whose exclusion reason is the whole point of showing them.
+- **Best product** and **best deal** — they can differ; say so when they do. Include each pick's direct
+  product hyperlink from its `url`. If either is `null`, say plainly that nothing qualified and why (the
+  report carries the reason).
+- **Comparison table** of all candidates, including ones excluded by the must-haves gate. Every candidate
+  row **must include a clickable product link** to the retail platform listing (its `url` field), so the
+  user can visit each listing directly; never construct or guess a URL, and if `url` is null say the link
+  is unavailable. Show `must_haves_met: false` **with** its `must_haves_reason`, so the user can see
+  exactly why something was set aside. Never drop an excluded candidate from the table — including items
+  from the user's own cart, wishlist or saved list, whose exclusion reason is the whole point of showing
+  them.
 - **Your own lists** — what was found in the cart / wishlist / saved-for-later, and where a cheaper or
   better alternative exists.
 - **Price history** — the buy-now / wait / no-signal verdict, its confidence, and the typical-low window.
   Say that these are estimates, not promises, and that "no reliable pattern" is a real answer.
+- **Delivery** — when the requirement carried a `pin_code`, report each candidate's `delivery` status
+  against that pin: deliverable, not deliverable, or unverified (with the shown location and note).
+  Never call an unverified candidate deliverable; if the page's location did not match or was not set,
+  say the pin could not be verified without changing location in the browser.
 - **Authenticity** — how well justified the brand looks, from the merged `trust_assessment`. Report the
   confidence in plain words (`high` / `medium` / `low` / `none`), then the signals behind it **in plain
   words, never as identifiers** — "no brand storefront on the page", "the seller looks like a
   third-party reseller", "another site lists the same product much dearer". Then the evidence actually
   read: the brand, the seller name, and how many reviews were read. When `trust_assessment.peer` is
   present, name the other marketplace and the price / rating gap. When `trust_assessment.offsite` is
-  present, give it with its rating and review count — that is the beyond-the-site evidence. **Quote the
+  present, give it with its rating and review count — that is the beyond-the-site evidence. Off-site
+  evidence is the aggregate rating and rating count only; a review body behind a click is not required,
+  and an on-site review body that did not render without a click does not block it. **Quote the
   `caveat` verbatim**; do not paraphrase it, and do not upgrade the wording — this is *evidence*, never a
   verdict that the product is genuine. If `trust_assessment` is `null`, say the listing carried nothing
   to assess, rather than letting its absence read as a pass.

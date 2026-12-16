@@ -92,7 +92,7 @@ permitted** — anything else is dropped downstream, so emitting it is wasted ef
 | Field | Notes |
 |---|---|
 | `title` | The product title, as shown |
-| `url` | The canonical product URL |
+| `url` | The canonical product URL as shown on the page — required on every candidate, never omit; it is the user's direct hyperlink to the retail listing |
 | `source` | The bare adapter id (e.g. `"amazon-in"`) — no path component for search/product pages |
 | `product_key` | See the worked example below |
 | `price` | Current selling price, a number, no currency symbol or thousands separators |
@@ -105,10 +105,22 @@ permitted** — anything else is dropped downstream, so emitting it is wasted ef
 | `trust` | Brand, seller and review-sample evidence — see below |
 | `must_haves_met` | `true`/`false` — see below |
 | `must_haves_reason` | Only when `must_haves_met` is `false` |
+| `delivery` | Only when the requirement includes `pin_code` — see "Delivery check" below |
 
 `offers` is an array of `{ "kind": "bank" | "coupon" | "exchange", "amount": <number>, "condition": "<string>" }`.
-Include `condition` only when the offer is restricted (a specific bank, a specific card). If you cannot
-tell the discount amount as a number, leave the offer out rather than guessing.
+Include `condition` only when the offer is restricted (a specific bank, a specific card). An exchange
+offer is always conditional on trading in a device — include a `condition` such as `"on exchange of old device"`.
+If you cannot tell the discount amount as a number, leave the offer out rather than guessing.
+
+**`delivery` — pin-code availability.** Only when the requirement includes `pin_code`. Read the
+delivery/location area as rendered, with no clicks and no typing. Emit
+`{ "pin": "<6-digit requirement pin>", "available": true|false|null, "note": "<short observed note>" }`.
+Set `available: true` only when the page shows the required pin/location and states delivery is available;
+`false` only when the page explicitly says not deliverable to that pin; `null` when the location is unset,
+different, or availability cannot be read — put the shown location in `note` and say changing it requires
+interaction. Never click, type, or sign in to change the location and never record a full street address.
+If delivery to the pin is a stated must-have, set `must_haves_met: false` with
+`failed: deliverable to <pin>` for `false` or `unconfirmed: deliverable to <pin>` for `null`.
 
 **`trust` — brand and review-sample evidence.** A sub-object read off the product page. Every field is
 optional and none of it is trusted downstream — the scorer judges it, so emit only what you actually saw.
@@ -200,7 +212,9 @@ The same shape as step 4, against the review adapters instead of the history one
    never anything from the user's account.
 4. A result is usable only if the page exposes that source's **rating and review count as text without a
    click**. Put it inside the candidate's `trust` sub-object as
-   `"offsite": { "source": "<adapter id>", "rating": <number>, "count": <number> }`.
+   `"offsite": { "source": "<adapter id>", "rating": <number>, "count": <number> }`. Only the aggregate
+   rating and count are needed - do not wait for review bodies, and a review body behind a click is not a
+   gap for this step.
 5. If no adapter applies, or none yields usable data, **omit the `offsite` key**. This one needs no gap
    note — a product having no off-site review source is normal, not a gap.
 
@@ -232,7 +246,7 @@ CAPTCHA and interstitial stops go in `blocked`, **not** in `gaps`, and do not co
 
 ### 7. Finish
 
-Close the tabs you opened. Before you return, check: did every candidate get a `must_haves_met`? Is
+Close the tabs you opened. Before you return, check: does every candidate carry its canonical product `url` from the retail platform? Did every candidate get a `must_haves_met`? Is
 `must_haves_reason` present **only** where `must_haves_met` is `false`? Did you record any personal data
 you should not have? Is every number a number rather than a string?
 

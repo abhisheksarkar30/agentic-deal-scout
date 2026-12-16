@@ -1,0 +1,19 @@
+{
+  "id": "spendmitra",
+  "kind": "history",
+  "label": "SpendMitra",
+  "hosts": ["spendmitra.com", "www.spendmitra.com"],
+  "allow": [
+    "^/products/details/[a-z0-9-]+$"
+  ],
+  "deny": ["add", "buy", "checkout", "signin", "/ap/", "/gp/css/", "payment", "address", "order"],
+  "urls": {
+    "lookup": "https://spendmitra.com/products/details/{slug}"
+  },
+  "covers": ["amazon-in", "flipkart"],
+  "notes": [
+    "Verified 2026-12-16: product detail pages render current price, Lowest and Highest with dates, and Average as plain text without a click; robots.txt permits /products/details.",
+    "Build {slug} from the public product title: lowercase, replace punctuation/spaces with '-', collapse repeated '-', trim. Example: 'SAMSUNG Galaxy F07 (Green, 64 GB) (4 GB RAM)' -> samsung-galaxy-f07-green-64-gb-4-gb-ram.",
+    "Some products are absent (404) or use a variant-suffixed slug; if the page is missing, has no matching product, or lacks any of current/lowest/highest/average, omit history and record a gap note."
+  ]
+}

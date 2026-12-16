@@ -12,7 +12,7 @@ dependencies to install. "Build" here means *run the tests*.
 |---|---|---|
 | Install dependencies | *none — do not run `npm install`* | [CLAUDE.md](../../CLAUDE.md), [package.json](../../package.json) (no `dependencies`) |
 | Build | *none* | — |
-| Test (all) | `npm test` (= `node --test`, 199 tests across 9 files) | [package.json:9](../../package.json#L9) |
+| Test (all) | `npm test` (= `node --test`, 202 tests across 9 files) | [package.json:9](../../package.json#L9) |
 | Test (single file) | `node --test test/history.test.js` | `node:test` CLI |
 | Test (single case) | `node --test --test-name-pattern="point-count gate" test/history.test.js` | `node:test` CLI |
 | OpenCode plugin tests | `node --test test/opencode.test.js` (also in `npm test`) | [test/opencode.test.js](../../test/opencode.test.js) |
@@ -53,7 +53,7 @@ any `plugin update`; the version bump still keeps the cache copy honest for othe
 ### Report CLI (offline, no browser needed)
 
 ```bash
-node scripts/report.js --requirement '{"budget":50000,"eligible_conditions":["hdfc-credit-card"],"deadline":"2026-11-30"}' < agent-output.json
+node scripts/report.js --requirement '{"budget":50000,"eligible_conditions":["hdfc-credit-card"],"deadline":"2026-11-30","pin_code":"700059"}' < agent-output.json
 ```
 
 - stdin: the agent's JSON (`candidates`, `gaps`, `blocked`). Malformed input → exit 2 on stderr,
@@ -104,7 +104,7 @@ has no credentials of any kind, by design.
 ## Local dev setup
 
 1. `node --version` — any recent version. No install step.
-2. `npm test` — 199 tests, 0 failures (includes `test/opencode.test.js` and its stubbed OpenCode
+2. `npm test` - 202 tests, 0 failures (includes `test/opencode.test.js` and its stubbed OpenCode
    context).
 3. `node scripts/guard.js selftest` — must exit 0 and print exactly `selftest OK: 60 cases`. This is
    also the check the skill runs at preflight, and it doubles as proof that `node` is on `PATH`.

@@ -8,13 +8,13 @@ saved-for-later, adds a price-history **buy-now / wait / no-signal** verdict and
 design**: it cannot buy, cannot change account state, cannot handle credentials, and a guard enforces
 a per-site path allowlist on the one subagent allowed to touch the browser (Claude Code command hooks;
 OpenCode native plugin hooks). India only for v1; adding a site is adding a JSON file, never a code
-change. Three caveats worth knowing up front: **price history ships inert** (no history adapter
-exists yet, so the verdict degrades to `no_signal`), the **off-site half of the authenticity check is
-inert for the same reason** (the `review` adapter kind exists but none ships, so only the
-cross-marketplace half runs), and the *design* source of truth is the converged plans under
-[docs/planning/](../../docs/planning/) — DS-1 for the core, DS-2 for the browser registry, DS-3 for
-the authenticity check, DS-4 for the OpenCode port + rename — which code comments cross-reference by
-section number.
+change. Four adapters ship: the Amazon.in and Flipkart shop adapters, the SpendMitra price-history
+adapter (`kind: "history"`), and the 91mobiles off-site review adapter (`kind: "review"`). History
+and off-site lookups are title-slug based and degrade to a gap/omitted key when a product is absent;
+delivery pin-code checks are read-only and require the pin to be set in the browser. The *design*
+source of truth is the converged plans under [docs/planning/](../../docs/planning/) — DS-1 for the
+core, DS-2 for the browser registry, DS-3 for the authenticity check, DS-4 for the OpenCode port +
+rename — which code comments cross-reference by section number.
 
 ## Stack inventory
 
@@ -29,7 +29,7 @@ section number.
 | Site adapters | JSON | — | per-site policy + URL templates; adding a site is a new file | [sites/](../../sites) |
 | Browser registry | JSON | — | per-browser tool allowlist + Claude `prefixes` + required OpenCode `opencode_prefixes` + `url_bearing`/`landing_check`; **two ship** (`claude-in-chrome`, `chrome-devtools`), adding a browser is a new file | [browsers/](../../browsers) |
 | Sale calendar | JSON | — | 8 approximate Indian sale windows | [data/sale-calendar.json](../../data/sale-calendar.json) |
-| Tests | Node | `node:test` + `node:assert` | 199 tests, 9 files (including stubbed-context `test/opencode.test.js`), plus a 60-case in-product guard selftest | [test/](../../test), [package.json](../../package.json) |
+| Tests | Node | `node:test` + `node:assert` | 202 tests, 9 files (including stubbed-context `test/opencode.test.js`), plus a 60-case in-product guard selftest | [test/](../../test), [package.json](../../package.json) |
 
 ## Modules
 
@@ -44,7 +44,7 @@ section number.
 | [data-model.md](data-model.md) | to change any JSON shape passed between components | conditional — candidate / `history` / `trust` / report schemas; no DB, so the validators in code are the source of truth |
 | [api-surface.md](api-surface.md) | to change a CLI script, either hook surface, or module exports | conditional — Claude hook stdin/exit-code protocol, OpenCode plugin JS surface, 3 CLI entry points (absorbs `cli-and-tooling`, which had no separate content) |
 | [workflows.md](workflows.md) | to trace a run end to end, or to change either verdict ladder | conditional — seven multi-component flows; no retries and no transactions anywhere |
-| [testing-and-quality.md](testing-and-quality.md) | to see what is covered, what is not, and the 23 mutation controls | conditional — `node:test`, 199 tests / 9 files, 60-case selftest matrix, no CI |
+| [testing-and-quality.md](testing-and-quality.md) | to see what is covered, what is not, and the 23 mutation controls | conditional — `node:test`, 202 tests / 9 files, 60-case selftest matrix, no CI |
 
 **Deliberately not generated** (no trigger signal in this repo): `mobile-app`, `frontend-web`,
 `data-privacy-and-compliance` (nothing is persisted; no consent screen, health, kids or location
@@ -77,7 +77,16 @@ duplicating them into ADR files would put the same fact in two places.
 
 ## Last generated / refreshed
 
-**2026-12-16** — mode: **refresh** (DS-4, `feat/ds-4-opencode-plugin`: native OpenCode V2 plugin
+**2026-12-16** — mode: **refresh** (adapters + delivery + links): added `sites/spendmitra.json`
+(`history`) and `sites/91mobiles.json` (`review`); candidate `delivery` field
+(`{pin, available, note?}`) validated by `score.js`; skill/agent now take an optional `pin_code`,
+report per-candidate delivery status against it, and always surface each candidate's product link;
+exchange offers require a condition. Verified: `npm test` → **202/202** pass (9 files);
+`node scripts/guard.js selftest` → **`selftest OK: 60 cases`**. Updated docs: `INDEX.md`,
+`architecture.md`, `site-adapters.md`, `data-model.md`, `glossary.md`, `security-and-permissions.md`,
+`workflows.md`, `build-and-run.md`, `testing-and-quality.md`.
+
+Previous refresh: **2026-12-16** — mode: **refresh** (DS-4, `feat/ds-4-opencode-plugin`: native OpenCode V2 plugin
 `opencode/` with skill/subagent registration and scoped guard hooks; `browsers/*.json` gained
 required `opencode_prefixes`; `scripts/guard.js` exports `evaluatePre`/`evaluatePost`; repo/plugin
 renamed to `agentic-deal-scout` with dual-harness descriptions). Scope: the 10 module docs plus

@@ -29,8 +29,8 @@ Three design commitments drive everything below:
 | Runtime | Node.js, CommonJS (`"type": "commonjs"`, `'use strict'` per file) | "any recent version" — no engines field | [package.json](../../package.json), [README.md](../../README.md) install section |
 | Dependencies | **none** — no `dependencies`, no `devDependencies`; only `node:` builtins (`node:fs`, `node:path`, `node:test`, `node:assert`) | — | [package.json](../../package.json), imports in [policy.js](../../scripts/policy.js#L13-L14) |
 | Test framework | `node:test` + `node:assert` | — | [package.json](../../package.json), [test/](../../test) |
-| Plugin manifest | Claude Code plugin + marketplace manifests | plugin `0.2.0` | [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json), [marketplace.json](../../.claude-plugin/marketplace.json) |
-| OpenCode package | ESM (`"type": "module"`), zero deps, plain `{ id, setup(ctx) }` | `opencode-agentic-deal-scout` `0.2.0` | [opencode/package.json](../../opencode/package.json), [opencode/index.js](../../opencode/index.js) |
+| Plugin manifest | Claude Code plugin + marketplace manifests | plugin `0.2.1` | [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json), [marketplace.json](../../.claude-plugin/marketplace.json) |
+| OpenCode package | ESM (`"type": "module"`), zero deps, plain `{ id, setup(ctx) }` | `opencode-agentic-deal-scout` `0.2.1` | [opencode/package.json](../../opencode/package.json), [opencode/index.js](../../opencode/index.js) |
 | Browser access | The adapter-selected browser MCP tools, overlaid onto that browser's own logged-in session | — | [agents/deal-scout.md](../../agents/deal-scout.md#L4), [opencode/agents/deal-scout.md](../../opencode/agents/deal-scout.md#L4-L13), [browsers/](../../browsers) |
 | Hook integration | Claude Code `PreToolUse` / `PostToolUse` command hooks; OpenCode V2 `ctx.tool.hook("execute.before"/"execute.after")` | — | [hooks/hooks.json](../../hooks/hooks.json), [opencode/index.js](../../opencode/index.js#L110-L140) |
 
@@ -43,7 +43,8 @@ used (on this machine it resolves to the Windows Store shim) — see plan §3.1 
 ### 1. Skill — entry point and orchestrator
 Claude Code: [`skills/find-best-deal/SKILL.md`](../../skills/find-best-deal/SKILL.md), invoked as
 `/agentic-deal-scout:find-best-deal`. OpenCode: [`opencode/skills/find-best-deal/SKILL.md`](../../opencode/skills/find-best-deal/SKILL.md),
-registered by the plugin as skill id `find-best-deal` (use it via the `skill` tool / `@find-best-deal`).
+registered by the plugin as skill id `find-best-deal` and exposed as the `/find-best-deal` slash
+command (the model can also load it via the `skill` tool / `@find-best-deal`).
 Both run in the **main thread**. They own preflight (guard selftest and confirming the subagent's
 granted browser tools are available), requirements intake, telling the user to log in themselves,
 spawning the subagent in the **foreground** (Claude foreground subagent; OpenCode `subagent` with
@@ -197,8 +198,8 @@ flowchart TB
 | The granted adapter's browser MCP tools — Claude `mcp__chrome-devtools__*` / `mcp__claude-in-chrome__*` / `mcp__Claude_Browser__*`, OpenCode `chrome-devtools_*` / `claude-in-chrome_*` / `Claude_Browser_*` (both adapters in [browsers/](../../browsers)) | the only way the plugin sees a page | Claude `tools:` frontmatter + OpenCode `permissions` block; the `browsers/` registry matching `prefixes`/`opencode_prefixes` | skill preflight stops the run and tells the user to install/enable the browser the registry names |
 | OpenCode V2 server plugin package | loads the skill/agent/hooks natively | `plugins: [{ "package": "<repo>/opencode" }]` + `/reload` | skill preflight / README instructs install; plugin setup fails visibly if static files are missing |
 | `www.amazon.in` / `amazon.in`, `www.flipkart.com` / `flipkart.com` | shop adapters | [sites/amazon-in.json](../../sites/amazon-in.json), [sites/flipkart.json](../../sites/flipkart.json) | adapter invalid → guard fails closed (run stops, nothing proceeds) |
-| Price-history sites | `kind: "history"` adapters → `urls.lookup` | **no adapter ships today** | `history` key omitted per candidate, one aggregated gap note, verdict `no_signal` |
-| Off-site review sources | `kind: "review"` adapters → `urls.lookup` | **no adapter ships today** | `trust.offsite` omitted; no gap note (a product having no off-site source is normal), and the assessment degrades to what the page and the other marketplace show |
+| Price-history sites | `kind: "history"` adapter → `urls.lookup` | [sites/spendmitra.json](../../sites/spendmitra.json) (`covers: amazon-in, flipkart`) | `history` key omitted per candidate, one aggregated gap note, verdict `no_signal` |
+| Off-site review sources | `kind: "review"` adapter → `urls.lookup` | [sites/91mobiles.json](../../sites/91mobiles.json) (`covers: amazon-in, flipkart`, phone pages) | `trust.offsite` omitted; no gap note (a product having no off-site source is normal), and the assessment degrades to what the page and the other marketplace show |
 | Node.js binary | runs the hook and the scripts | hook `command` strings, skill preflight | guard selftest preflight fails → skill stops (this is the one failure the hook cannot cover) |
 
 The plugin opens **no** network sockets of its own — the browser does all the talking
@@ -206,20 +207,20 @@ The plugin opens **no** network sockets of its own — the browser does all the 
 
 ## Known structural gaps
 
-**Price history (requirement R10) is inert end-to-end.** No `sites/<history-site>.json` exists, so
-`loadSites` returns shop adapters only, the agent finds no applicable history adapter, and
-`history.js` never sees input. The documented, deliberate degradation is: omit `history`, add a
-"no price history found" gap note, verdict `no_signal` — never invent a pattern. The survey
-findings and the open decisions are in
-[`.beads/DS-1/evidence-04.txt`](../../.beads/DS-1/evidence-04.txt); the design is complete and
-tested, the data source is what is missing.
+**Price history and off-site reviews now have shipped adapters, with coverage gaps.** SpendMitra
+(`sites/spendmitra.json`, `kind: "history"`) renders current, lowest/highest with dates and average as
+text without a click and is looked up by a title-derived slug; 91mobiles (`sites/91mobiles.json`,
+`kind: "review"`) exposes a phone's aggregate rating and ratings count without a click. A lookup
+that 404s, lacks values, or is blocked still degrades: history omits the `history` key with an
+aggregated gap note and verdict `no_signal`, and off-site review omits `trust.offsite` silently.
+The earlier site surveys remain the historical record in
+[`.beads/DS-1/evidence-04.txt`](../../.beads/DS-1/evidence-04.txt) and
+[`.beads/DS-3/evidence-05.txt`](../../.beads/DS-3/evidence-05.txt).
 
-**The off-site half of the authenticity check is inert for the same reason.** The `kind: "review"`
-adapter kind landed in DS-3 and is fully wired — `REQUIRED_URLS`, the schema, the adversarial-suite
-rejection and the agent's step 5 all handle it — but the survey found no source that was at once
-robots-permitted, addressable from a product URL or title, and readable as text without a click
-([`.beads/DS-3/evidence-05.txt`](../../.beads/DS-3/evidence-05.txt)), so none ships. Unlike the
-history half, this one degrades silently and by design: `trust.offsite` is simply absent, and the
-assessment falls back to the page and the cross-marketplace peer. The **other** half of the check —
-cross-site corroboration — needs no adapter at all and does run, off the same `product_key` grouping
-the ranking already computes.
+**Pin-code delivery is read-only by design.** The agent can read the delivery/location text the page
+renders and emit a `delivery` object when `requirement.pin_code` is supplied, but it cannot click or
+type to change a marketplace location; the skill asks the user to set the pin in the browser window.
+When the page's location does not match, the agent emits `available: null` rather than guessing.
+
+The **other** half of the authenticity check — cross-site corroboration — needs no adapter at all and
+does run, off the same `product_key` grouping the ranking already computes.

@@ -46,7 +46,7 @@ The repo is also a native OpenCode V2 plugin. Add the package directory to `open
 
 Then reload OpenCode (`/reload`; config edits are also watched). The plugin registers:
 
-- the `find-best-deal` skill (ask OpenCode to use it, e.g. `@find-best-deal`);
+- the `find-best-deal` skill (run `/find-best-deal`, or mention `@find-best-deal`);
 - the flat `deal-scout` subagent, with a deny-all `permissions` list followed by only the seven
   `chrome-devtools_*` allow actions;
 - the scoped guard hooks (`execute.before` → `evaluatePre`, `execute.after` → `evaluatePost`).

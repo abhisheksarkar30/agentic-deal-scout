@@ -143,8 +143,8 @@ style, read off the source:
   that way.
 - **Bump `version` in [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json) on every
   change to this plugin** — an installed cache copy goes stale otherwise
-  ([CLAUDE.md](../../CLAUDE.md)). The manifests version independently: `plugin.json` is at `0.2.0`,
-  `package.json` at `0.2.0`, and `opencode/package.json` at `0.2.0` (the OpenCode package is loaded
+  ([CLAUDE.md](../../CLAUDE.md)). The manifests version independently: `plugin.json` is at `0.2.1`,
+  `package.json` at `0.2.1`, and `opencode/package.json` at `0.2.1` (the OpenCode package is loaded
   from its directory; it carries a version for metadata/pins).
 
 ## Documentation conventions
