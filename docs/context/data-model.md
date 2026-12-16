@@ -39,6 +39,7 @@ dropped** — emitting it is wasted effort (the agent prompt says so explicitly)
 | `trust` | object | see below; invalid → dropped field, invalid **sub-keys** → dropped *and named* in `dropped_fields` | the *raw* input shape, passed through untouched for `trust.js` |
 | `must_haves_met` | boolean | must be boolean | agent's judgement; **the sole must-haves gate input** |
 | `must_haves_reason` | string | capped | deleted by `score.js` when `must_haves_met` is `true` |
+| `delivery` | object | see below; invalid → dropped field | only when the requirement includes `pin_code`; read from rendered page text, never by changing location |
 
 Derived fields added by `score.js`, present on every surviving candidate: `index` (position in the
 raw array), `effective_price`, `rating_adj`, `flags`, `dropped_fields`, and `score` (`null` for
@@ -75,10 +76,21 @@ Semantics ([applyOffers, score.js:322-338](../../scripts/score.js#L322-L338)):
 - No sanitizer and no string cap apply here — these are not free text, and an 8-digit compact date
   must survive the digit-run PII rules ([score.js:70-114](../../scripts/score.js#L70-L114)).
 
-> ⚠️ **ASSUMPTION (from evidence, not code):** real history pages often expose a *30-day* average
-> rather than an all-time average — `pricehistoryapp.com` does. The field name `average` does not
-> encode which. If an adapter ships, decide the mapping deliberately
-> ([evidence-04.txt](../../.beads/DS-1/evidence-04.txt)).
+> ⚠️ **ASSUMPTION (from evidence, not code):** history pages may expose a period average rather than
+> an all-time average (SpendMitra labels its value "Average … usual price"). The field name
+> `average` does not encode which; the shipped `spendmitra` adapter maps that displayed average
+> directly ([sites/spendmitra.json](../../sites/spendmitra.json)).
+
+### `delivery` (input shape)
+
+`{ pin: "<6-digit string>", available: true | false | null, note?: string }` — validated by
+[`validDelivery`, score.js](../../scripts/score.js). `pin` must be a six-digit string; `available`
+is `true` only when the page shows the required pin/location and says delivery is available, `false`
+only on an explicit not-deliverable statement, `null` when the location is unset/different or
+unreadable. `note` is capped and PII-sanitized. Invalid objects are dropped to `dropped_fields`
+without dropping the candidate. The agent emits it only when supplied a requirement `pin_code`;
+deliverability to the pin is not scored or ranked and never gates `best_product` / `best_deal` unless
+the agent also reflected it in `must_haves_met` (e.g. `unconfirmed: deliverable to <pin>`).
 
 ### `trust` (input shape)
 
@@ -108,10 +120,12 @@ number, offsite?: { source: string, rating: number, count: number } }`
 
 ### `requirement` (skill-supplied, never agent-supplied)
 
-`{ budget?: number, eligible_conditions?: string[], deadline?: "YYYY-MM-DD" }`
+`{ budget?: number, eligible_conditions?: string[], deadline?: "YYYY-MM-DD", pin_code?: string }`
 ([score.js:397-404](../../scripts/score.js#L397-L404), [history.js:154-156](../../scripts/history.js#L154-L156)).
-Arrives as `--requirement <json>`; **not** part of the agent's output. Absent keys are simply
-absent — `{}` is valid and means "no budget, no conditions, no deadline".
+Arrives as `--requirement <json>`; **not** part of the agent's output. `budget`, `eligible_conditions`
+and `deadline` drive scoring/history; `pin_code` is passed to the agent for its read-only delivery
+check and ignored by the scorer; the report echoes only `budget` and `eligible_conditions`. Absent
+keys are simply absent — `{}` is valid and means "no budget, no conditions, no deadline".
 
 ## Report output shape
 
@@ -153,7 +167,7 @@ absent — `{}` is valid and means "no budget, no conditions, no deadline".
 | `signals` | the fired subset of `SIGNALS`, in that fixed order, as **identifiers** |
 | `facts` | `{ brand, seller, brand_store, reviews_read, verified_read }`, each `null` when not read |
 | `peer` | `{ source, price_gap_pct, rating_gap }` for the compared listing on the other marketplace, or `null` |
-| `offsite` | `{ source, rating, count, rating_gap }`, or `null` — always `null` today, since no review adapter ships |
+| `offsite` | `{ source, rating, count, rating_gap }`, or `null` — populated when the shipped `91mobiles` review adapter yields rating/count text; `null` when the lookup is absent/404/blocked |
 | `reason` | plain-language string naming the supports or the discrediting signals |
 | `caveat` | the fixed `CAVEAT` string — evidence, not proof |
 
@@ -171,7 +185,7 @@ keeps `W_PRICE` / `W_RATING` the only things that order the report.
 
 | Enum | Values | Source |
 |---|---|---|
-| Adapter `kind` | `shop`, `history`, `review` | [policy.js:219-221](../../scripts/policy.js#L219-L221) |
+| Adapter `kind` | `shop`, `history`, `review` — shipped: `amazon-in`/`flipkart` (shop), `spendmitra` (history), `91mobiles` (review) | [policy.js:219-221](../../scripts/policy.js#L219-L221), [sites/](../../sites) |
 | Allowed tools (per adapter) | `claude-in-chrome`: `tabs_context_mcp`, `tabs_create_mcp`, `tabs_close_mcp`, `navigate`, `read_page`, `get_page_text`, `find` — `chrome-devtools`: `list_pages`, `select_page`, `new_page`, `navigate_page`, `close_page`, `take_snapshot`, `wait_for`; Claude tool names carry `prefixes` (`mcp__<server>__`), OpenCode names carry `opencode_prefixes` (`<server>_`) × `allow` (e.g. `chrome-devtools_list_pages`) | [browsers/](../../browsers) (`allow`, `prefixes`, `opencode_prefixes` in each adapter) |
 | `deny` vocabulary | `add`, `buy`, `checkout`, `signin`, `/ap/`, `/gp/css/`, `payment`, `address`, `order` | [policy.js:29](../../scripts/policy.js#L29) |
 | Offer kinds | `bank`, `coupon`, `exchange` | [score.js:74](../../scripts/score.js#L74) |

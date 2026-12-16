@@ -66,6 +66,7 @@ const CANDIDATE_FIELDS = {
   trust: 'object',
   must_haves_met: 'boolean',
   must_haves_reason: 'string',
+  delivery: 'object',
 };
 
 /** Free-text fields the PII sanitizer runs over. `url` is excluded — it is validated, not free text. */
@@ -131,6 +132,17 @@ function validOffers(offers) {
       isBoundedNumber(offer.amount) &&
       (offer.condition === undefined || typeof offer.condition === 'string'),
   );
+}
+
+function validDelivery(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (typeof raw.pin !== 'string' || !/^\d{6}$/.test(raw.pin)) return null;
+  if (raw.available !== true && raw.available !== false && raw.available !== null) return null;
+  return {
+    pin: raw.pin,
+    available: raw.available,
+    ...(typeof raw.note === 'string' ? { note: sanitize(raw.note).slice(0, MAX_STRING_LENGTH) } : {}),
+  };
 }
 
 function validHistory(history) {
@@ -273,6 +285,10 @@ function validateCandidate(raw, adapters) {
       if (!offersOk) dropped.push(field);
     } else if (field === 'history') {
       if (validHistory(value)) candidate.history = value;
+      else dropped.push(field);
+    } else if (field === 'delivery') {
+      const delivery = validDelivery(value);
+      if (delivery) candidate.delivery = delivery;
       else dropped.push(field);
     } else if (field === 'trust') {
       const validated = validTrust(value);

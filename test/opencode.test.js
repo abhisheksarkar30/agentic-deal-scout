@@ -285,17 +285,17 @@ test('DS-4 metadata pin: renamed manifests, package and setup describe both harn
   const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
 
   assert.equal(plugin.name, 'agentic-deal-scout');
-  assert.equal(plugin.version, '0.2.1');
+  assert.equal(plugin.version, '0.2.4');
   assert.match(plugin.description, /Claude Code and OpenCode/);
   assert.equal(market.name, 'agentic-deal-scout');
   assert.equal(market.plugins[0].name, 'agentic-deal-scout');
   assert.match(market.description, /Claude Code and OpenCode/);
   assert.match(market.plugins[0].description, /Claude Code and OpenCode/);
   assert.equal(pkg.name, 'agentic-deal-scout');
-  assert.equal(pkg.version, '0.2.1');
+  assert.equal(pkg.version, '0.2.4');
   assert.match(pkg.description, /Claude Code and OpenCode/);
   assert.equal(openPkg.name, 'opencode-agentic-deal-scout');
-  assert.equal(openPkg.version, '0.2.1');
+  assert.equal(openPkg.version, '0.2.4');
   assert.equal(openPkg.type, 'module');
   assert.equal(openPkg.exports['.'], './index.js');
   assert.match(hooks.description, /agentic-deal-scout/);

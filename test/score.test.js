@@ -288,6 +288,26 @@ test('a malformed history is dropped without losing the candidate', () => {
   assert.ok(only.dropped_fields.includes('history'));
 });
 
+test('a valid delivery sub-object survives validation', () => {
+  const delivery = { pin: '700059', available: true, note: 'FREE Two-Day delivery Friday' };
+  const rep = report([candidate({ delivery })]);
+  assert.deepEqual(found(rep, 'amazon-in').delivery, delivery);
+});
+
+test('a malformed delivery sub-object is dropped without losing the candidate', () => {
+  for (const delivery of [
+    { pin: '70005', available: true },
+    { pin: '700059', available: 'yes' },
+    { pin: '700059' },
+    'Kolkata 700059',
+  ]) {
+    const rep = report([candidate({ delivery })]);
+    const only = found(rep, 'amazon-in');
+    assert.ok(!('delivery' in only), JSON.stringify(delivery));
+    assert.ok(only.dropped_fields.includes('delivery'));
+  }
+});
+
 // ---------------------------------------------------------------------------
 // PII sanitizer
 // ---------------------------------------------------------------------------

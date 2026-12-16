@@ -97,18 +97,22 @@ the codebase does not already enforce.
    `continue` for `shop` keeps the check from running for a kind the loader did not put in its shops
    list.
 
-## Shipped adapters (2 files, both `shop`)
+## Shipped adapters (4 files: 2 `shop`, 1 `history`, 1 `review`)
 
-`loadSites` reads `sites/`, and `sites/` holds two files — both `shop`. The `history` and `review`
-kinds are implemented and tested, but no adapter of either kind ships (below).
+`loadSites` reads `sites/`. The two shop adapters plus SpendMitra (`history`) and 91mobiles
+(`review`) ship.
 
-| File | id | hosts | `allow` |
-|---|---|---|---|
-| [sites/amazon-in.json](../../sites/amazon-in.json) | `amazon-in` | `www.amazon.in`, `amazon.in` | `^/s$`, `^/dp/[A-Z0-9]{10}$`, `^/gp/cart/view\.html$`, `^/hz/wishlist/ls(/.*)?$` |
-| [sites/flipkart.json](../../sites/flipkart.json) | `flipkart` | `www.flipkart.com`, `flipkart.com` | `^/search$`, `^/[^/]+/p/[a-zA-Z0-9]+$`, `^/viewcart$`, `^/wishlist$` |
+| File | id / kind | hosts | `allow` | `covers` |
+|---|---|---|---|---|
+| [sites/amazon-in.json](../../sites/amazon-in.json) | `amazon-in` / shop | `www.amazon.in`, `amazon.in` | `^/s$`, `^/dp/[A-Z0-9]{10}$`, `^/gp/cart/view\.html$`, `^/hz/wishlist/ls(/.*)?$` | — |
+| [sites/flipkart.json](../../sites/flipkart.json) | `flipkart` / shop | `www.flipkart.com`, `flipkart.com` | `^/search$`, `^/[^/]+/p/[a-zA-Z0-9]+$`, `^/viewcart$`, `^/wishlist$` | — |
+| [sites/spendmitra.json](../../sites/spendmitra.json) | `spendmitra` / history | `spendmitra.com`, `www.spendmitra.com` | `^/products/details/[a-z0-9-]+$` | `amazon-in`, `flipkart` |
+| [sites/91mobiles.json](../../sites/91mobiles.json) | `91mobiles` / review | `www.91mobiles.com`, `91mobiles.com` | `^/[a-z0-9-]+-price-in-india$` | `amazon-in`, `flipkart` |
 
-Both carry the full nine-token `deny` list, and both point `urls.saved` at their cart URL
-(saved-for-later renders on / below the cart).
+Both shop adapters carry the full nine-token `deny` list, and both point `urls.saved` at their cart
+URL (saved-for-later renders on / below the cart). The non-shop adapters also carry the full `deny`
+list; their `urls.lookup` use `{slug}` built from the public product title (notes in each file spell
+out the normalisation).
 
 **Documented unknowns in the shipped adapters** (from their own `notes`):
 
@@ -121,70 +125,43 @@ Both carry the full nine-token `deny` list, and both point `urls.saved` at their
   and [evidence-03.txt](../../.beads/DS-1/evidence-03.txt)).
 - Amazon.in `saved` is legitimately the cart URL — not an unknown.
 
-> ❓ **UNVERIFIED:** the source-to-bare-id rule the agent uses to match `covers`
-> (`"amazon-in/cart"` → `"amazon-in"`, [sourceToBareId](../../scripts/policy.js#L158-L160)) is unit
-> tested but has never been exercised against a real history or review adapter, because none ships.
+> ❓ **UNVERIFIED:** the source-to-bare-id rule (`"amazon-in/cart"` → `"amazon-in"`,
+> [sourceToBareId](../../scripts/policy.js#L158-L160)) is unit tested and both non-shop adapters
+> declare `covers` for `amazon-in` and `flipkart`; live history/off-site lookups are only as complete
+> as the title-slug pages that resolve (the 2026-12-16 live run produced a gap for every SpendMitra
+> phone lookup and one 91mobiles offsite match, with two 91mobiles pages blocked by Cloudflare).
 
-## The `review` kind (landed, unused)
+## Shipped history adapter (`spendmitra`)
 
-DS-3 added a third `kind` so an off-site review source is a **file, not a code change** — the same
-promise the other two kinds make. It is fully wired: `REQUIRED_URLS`, the schema table above, the
-adversarial-suite rejection and the `covers`-id check all handle it, and the agent's step 5 walks it
-exactly as step 4 walks history. What it is *not* is shipped.
+A `kind: "history"` file so the data source is a config change, not code. Product pages verified
+2026-12-16 to render current, Lowest/Highest with dates and Average as plain text without a click;
+robots permits `/products/details`. Lookup template:
+`https://spendmitra.com/products/details/{slug}` where `{slug}` is the product title lowercased,
+punctuated to `-` and collapsed (notes in the file). If the slug 404s or lacks any of the four
+values, the agent omits `history` and adds a gap note — never invents a value. SpendMitra product
+pages can carry a platform/PID suffix or omit it, so title-slug lookup is best-effort coverage.
 
-| Aspect | Behaviour |
-|---|---|
-| Lookup | `urls.lookup`, built from the product's public, query-stripped URL or title — same rule as history |
-| What the agent reads | the source's **rating and review count, as text, without a click**; it lands in `trust.offsite` as `{ source, rating, count }` |
-| If unusable | `offsite` is omitted, and **no gap note is added** — a product having no off-site review source is normal, not a gap |
-| If none ships | the block is simply absent everywhere and the assessment degrades to the page plus the cross-marketplace peer |
+## Shipped review adapter (`91mobiles`)
 
-Every `urls.lookup` on such an adapter is expressed as an id or title, never as anything read from an
-account page — the same rule the history kind carries, and the reason the adapter may not reach
-account paths at all.
+DS-3 added `kind: "review"`; `sites/91mobiles.json` is the shipped instance. It covers phone pages,
+exposes the aggregate rating and user-ratings count as text without a click, and robots.txt permits
+the path for generic agents. Lookup template:
+`https://www.91mobiles.com/{slug}-price-in-india`, with `{slug}` derived from the model title (notes
+in the file). Review bodies are not required. If the page is 404/blocked or lacks a rating and count,
+`offsite` is omitted with no gap note — a product having no off-site source is normal. The DS-3
+survey record remains at [.beads/DS-3/evidence-05.txt](../../.beads/DS-3/evidence-05.txt).
 
-## No history or review adapter ships today
+Every `urls.lookup` is expressed from the public product title/URL, never from account data, and
+non-shop adapters may not reach account or mutation paths. The earlier history-site survey and its
+exclusion rationale remain at [.beads/DS-1/evidence-04.txt](../../.beads/DS-1/evidence-04.txt)
+(pricehistoryapp: not URL-addressable; pricebefore: `/search/` disallowed; smartprix: 403; keepa:
+login/JS; buyhatke: rendered page lacked the four-value/dates text).
 
-`loadSites` returns the two shop adapters and nothing else, which makes **R10 (price history) inert
-end to end** — see [architecture.md](architecture.md#known-structural-gaps) and
-[workflows.md](workflows.md#6-price-history-verdict).
-
-The survey and its reasoning live in [.beads/DS-1/evidence-04.txt](../../.beads/DS-1/evidence-04.txt).
-Compressed:
-
-| Site | State |
-|---|---|
-| `pricehistoryapp.com` | **Data passes** (all four values as readable text, no click needed, robots permits product pages) but **lookup fails** — the product page is `/product/<site-internal-slug>` and the only search form is client-side JS. No template can be built from an amazon.in URL or a title. |
-| `pricebefore.com` | Excluded — has a GET `/search/`, but `robots.txt` disallows `/search/`. Respecting bot signals is R7. |
-| `smartprix.com` | Excluded — plain GET returns 403 (bot protection). |
-| `buyhatke.com` | Best remaining candidate — robots permits, `/search?q=` returns 200, but the response is an SPA shell; whether the **rendered** page exposes the four values is unverified. |
-| `keepa.com` | Addressable by ASIN (`#!product/10-<ASIN>`) but is a JS app and the useful data is login/paid. Likely fails the four-value text rule. `amazon.in` only. |
-| `pricee.com` | Not examined — no robots.txt, no history evidence found. |
-
-**The rule for trusting any new history site (README + evidence-04):** its page must expose **all
-four** of `current`, `lowest`, `highest` and `average` as readable **text**, by hand, before an
-adapter is written. The agent cannot click, so a site that draws a chart and hides the numbers is
-useless no matter how good its data is. A partial result counts as no data. Also: third-party
-verdicts printed on such a page ("Deal Score 96%", "Buy signal") are the site's opinion — they must
-never be passed through as this plugin's verdict.
-
-**Blocked on a human decision** (evidence-04): (a) accept `pricehistoryapp.com` via listing-page
-discovery, which needs a new adapter field and a plan change; (b) survey the remaining candidates
-for a robots-permitted addressable lookup; or (c) ship with R10 inert.
-
-### And none for `review` either
-
-The DS-3 survey asked the same question of review sources and got the same answer for the same
-reason — the rule is **robots-permitted + addressable from a product URL or title + readable as text
-without a click**, and no source met all three. The full record is
-[.beads/DS-3/evidence-05.txt](../../.beads/DS-3/evidence-05.txt). This is the *expected* outcome, not
-a gap left open: the kind, its validation and the agent's step 5 all landed so that adding one later
-is a data change.
-
-The difference from the history half is what a missing adapter costs. History's absence is loud — a
-gap note and a `no_signal` verdict. The off-site review half's absence is **silent by design**: no
-key, no note, and an assessment computed from the page and the other marketplace alone. Nothing in
-the report claims an off-site source was consulted.
+**The rule for trusting any new history site:** its page must expose all four of `current`,
+`lowest`, `highest` (with dates) and `average` as readable text, by hand, before an adapter is
+written. Third-party verdicts printed on such a page are the site's opinion and never passed through
+as this plugin's verdict. A missing adapter/result degrades loudly for history (gap + `no_signal`)
+and silently for off-site review (`trust.offsite` absent).
 
 ## Sale calendar
 

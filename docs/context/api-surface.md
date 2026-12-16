@@ -129,7 +129,8 @@ The subagent returns **one fenced JSON block** with exactly three top-level keys
 | `blocked` | array, one entry per CAPTCHA/interstitial page | outside `gaps`, so it never competes for the 5-line budget |
 
 The `requirement` is **not** in that JSON — the skill holds it and passes it to `report.js` via
-`--requirement`. This is the single most common way to silently break the pipeline
+`--requirement`. `pin_code` is passed through to the agent and ignored by the scorer. This is the
+single most common way to silently break the pipeline
 ([§3.7 step 4](../../docs/planning/DS-1-deal-scout-plugin.md)).
 
 The subagent's own tool surface is a contract too. On Claude Code frontmatter `tools:` lists exactly

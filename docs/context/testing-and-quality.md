@@ -13,7 +13,7 @@
 
 ## Coverage
 
-`npm test` → **200 tests, 200 pass, 0 fail** across 9 files. Verified 2026-12-16 on
+`npm test` → **202 tests, 202 pass, 0 fail** across 9 files. Verified 2026-12-16 on
 `fix/ds-4-find-best-deal-command`.
 
 | File | Tests | Covers |
@@ -25,7 +25,7 @@
 | [test/adapter.test.js](../../test/adapter.test.js) | 15 | every shipped adapter loads; each `urls.*` template satisfies its own policy; overbroad-`allow` history adapter **rejected**; innocent history adapter **not** falsely rejected; unknown `covers` id rejected; empty `covers` rejected; the same four rules again for a synthetic `kind: "review"` adapter (loads; overbroad `allow` rejected; unknown `covers` id rejected; missing `urls.lookup` and empty `covers` rejected); duplicate ids, hostname shape, missing url templates, empty/malformed dir |
 | [test/history.test.js](../../test/history.test.js) | 24 | every rung of the verdict ladder and its boundaries (4% vs 6% above the low, 5%-below and 25%-below cases), the confidence derivation, summary-only and single-year degradation, sparse-data gate, contradictory data, all three invalid-input skips, `analyzeAll` alignment, missing sale-calendar tolerance |
 | [test/trust.test.js](../../test/trust.test.js) | 38 | every rung of the four-rung brand ladder and its boundaries (the `brand_store: true` + `third_party_seller: true` case that must be `low`, not `medium`; the rung-0 case that must be `low`, not `none`); each of the eight signals firing and not firing at its threshold; `DISCREDITING_SIGNALS` asserted to exclude `no_brand_store`; peer selection on bare adapter ids (a same-site duplicate is not a peer, a `source`-less candidate is excluded from grouping entirely); the `offsite` block; degradation (`trust` absent / `[]` / `"x"` → `null`, `verified_read > reviews_read` → pair dropped but the block returned); the exported knobs' defaults; `analyzeAll` index alignment |
-| [test/score.test.js](../../test/score.test.js) | 40 | ranking formula and both degenerate dimensions, tie-breaks, offer eligibility/non-stacking/implausibility, budget gate agreeing with the rounded `effective_price`, `MIN_RATING` boundaries, must-haves gate fail-closed, field/cap/PII rules, `history` / `trust` / `must_haves_*` retention, the `trust` input's own validation (unknown sub-keys named in `dropped_fields`, the `verified_read ≤ reviews_read` invariant, `offsite` all-or-nothing, the non-object drop), and that the exported knobs still carry their plan-pinned defaults |
+| [test/score.test.js](../../test/score.test.js) | 42 | ranking formula and both degenerate dimensions, tie-breaks, offer eligibility/non-stacking/implausibility, budget gate agreeing with the rounded `effective_price`, `MIN_RATING` boundaries, must-haves gate fail-closed, field/cap/PII rules, `history` / `delivery` / `trust` / `must_haves_*` retention, malformed `delivery` dropping only the field, the `trust` input's own validation (unknown sub-keys named in `dropped_fields`, the `verified_read ≤ reviews_read` invariant, `offsite` all-or-nothing, the non-object drop), and that the exported knobs still carry their plan-pinned defaults |
 | [test/report.test.js](../../test/report.test.js) | 8 | the merged pipeline end to end without a browser: join on `index`, alignment when validation drops a candidate, `--requirement` reaching **both** scorers, a loud non-zero exit on malformed input, R5 — `report.js` resolves `sites/` and the calendar from its own location, not the cwd — and the DS-3 addition: a `trust_assessment` on every candidate **without moving the ranking** |
 
 ### Known gaps (explicit, not accidental)
@@ -35,6 +35,9 @@
   been exercised this way: it needs a one-time sign-in in the profile that server launches.
 - **Extraction quality** against the real Amazon.in / Flipkart / history-site DOM. These change
   without notice; the agent is designed to report a gap rather than guess.
+- **Pin-code delivery** is only as current as the browser window's set location — the agent reads
+  the rendered delivery text and cannot click/type to change location; mismatches yield
+  `available: null`, not a guessed deliverability.
 - **Whether the subagent `tools:` allowlist honours MCP names** — checked live once (H1, passed),
   not covered by an automated test; the hook's default-deny is the backstop. The OpenCode static
   `permissions` grant is pinned to one adapter's action set by a test, but real OpenCode V2
@@ -58,8 +61,8 @@
   attribute, a brand-storefront link, a "Sold by" seller and an inline review list **without a click**
   — **could not be live-checked** in the DS-3 story (the browser profile was unavailable; the recorded
   attempt is [.beads/DS-3/evidence-05.txt](../../.beads/DS-3/evidence-05.txt)). The code is correct
-  either way and degrades to `none` when a field is absent, but the feature is partially inert until
-  a human settles it on step 8 of the manual checklist.
+  either way and degrades to `none` when a field is absent; observed live runs have populated these
+  fields from Amazon pages, but no automated test proves the extraction.
 - **No coverage tool, no lint, no format check, no type check, and no CI** — there is no `.github/`
   directory. Everything runs locally on demand.
 

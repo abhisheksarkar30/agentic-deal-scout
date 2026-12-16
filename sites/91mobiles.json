@@ -1,0 +1,19 @@
+{
+  "id": "91mobiles",
+  "kind": "review",
+  "label": "91mobiles",
+  "hosts": ["www.91mobiles.com", "91mobiles.com"],
+  "allow": [
+    "^/[a-z0-9-]+-price-in-india$"
+  ],
+  "deny": ["add", "buy", "checkout", "signin", "/ap/", "/gp/css/", "payment", "address", "order"],
+  "urls": {
+    "lookup": "https://www.91mobiles.com/{slug}-price-in-india"
+  },
+  "covers": ["amazon-in", "flipkart"],
+  "notes": [
+    "Verified 2026-12-16: phone product pages render the aggregate rating and user-ratings count as plain text without a click; robots.txt permits this path for generic agents.",
+    "Build {slug} from the product model: lowercase brand + model, hyphenated, dropping storage, colour and RAM descriptors. Examples: 'Samsung Galaxy F07 (Green, 64 GB)' -> samsung-galaxy-f07; 'LAVA Virat V1 Pro 5G (128 GB)' -> lava-virat-v1-pro-5g; 'Moto g37 5G' -> moto-g37-5g.",
+    "Only phones are covered. If the page is 404 or carries no rating and count, omit offsite; review bodies are not required for this adapter."
+  ]
+}
