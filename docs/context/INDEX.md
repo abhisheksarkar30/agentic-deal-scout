@@ -29,7 +29,7 @@ section number.
 | Site adapters | JSON | — | per-site policy + URL templates; adding a site is a new file | [sites/](../../sites) |
 | Browser registry | JSON | — | per-browser tool allowlist + Claude `prefixes` + required OpenCode `opencode_prefixes` + `url_bearing`/`landing_check`; **two ship** (`claude-in-chrome`, `chrome-devtools`), adding a browser is a new file | [browsers/](../../browsers) |
 | Sale calendar | JSON | — | 8 approximate Indian sale windows | [data/sale-calendar.json](../../data/sale-calendar.json) |
-| Tests | Node | `node:test` + `node:assert` | 199 tests, 9 files (including stubbed-context `test/opencode.test.js`), plus a 60-case in-product guard selftest | [test/](../../test), [package.json](../../package.json) |
+| Tests | Node | `node:test` + `node:assert` | 200 tests, 9 files (including stubbed-context `test/opencode.test.js`), plus a 60-case in-product guard selftest | [test/](../../test), [package.json](../../package.json) |
 
 ## Modules
 
@@ -44,7 +44,7 @@ section number.
 | [data-model.md](data-model.md) | to change any JSON shape passed between components | conditional — candidate / `history` / `trust` / report schemas; no DB, so the validators in code are the source of truth |
 | [api-surface.md](api-surface.md) | to change a CLI script, either hook surface, or module exports | conditional — Claude hook stdin/exit-code protocol, OpenCode plugin JS surface, 3 CLI entry points (absorbs `cli-and-tooling`, which had no separate content) |
 | [workflows.md](workflows.md) | to trace a run end to end, or to change either verdict ladder | conditional — seven multi-component flows; no retries and no transactions anywhere |
-| [testing-and-quality.md](testing-and-quality.md) | to see what is covered, what is not, and the 23 mutation controls | conditional — `node:test`, 199 tests / 9 files, 60-case selftest matrix, no CI |
+| [testing-and-quality.md](testing-and-quality.md) | to see what is covered, what is not, and the 23 mutation controls | conditional — `node:test`, 200 tests / 9 files, 60-case selftest matrix, no CI |
 
 **Deliberately not generated** (no trigger signal in this repo): `mobile-app`, `frontend-web`,
 `data-privacy-and-compliance` (nothing is persisted; no consent screen, health, kids or location

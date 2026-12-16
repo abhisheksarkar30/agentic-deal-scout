@@ -107,6 +107,20 @@ export default {
       editor.update(agent.id, (draft) => Object.assign(draft, agent));
     });
 
+    await ctx.command.transform((editor) => {
+      editor.add({
+        name: "find-best-deal",
+        description: "Find the best product and best deal across Amazon.in and Flipkart (read-only).",
+        execute: async ({ sessionID, prompt, delivery }) => {
+          const args = String(prompt?.text || "").trim();
+          const text = args
+            ? `Use the find-best-deal skill to handle this shopping request:\n\n${args}`
+            : "Use the find-best-deal skill to find the best product and best deal.";
+          await ctx.session.prompt({ ...prompt, sessionID, text, delivery });
+        },
+      });
+    });
+
     const before = await ctx.tool.hook("execute.before", async (event) => {
       if ((await sessionAgent(ctx, event)) !== SCOPE_AGENT) return;
       const { sitesDir, browsersDir } = registryDirs();

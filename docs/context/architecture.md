@@ -29,8 +29,8 @@ Three design commitments drive everything below:
 | Runtime | Node.js, CommonJS (`"type": "commonjs"`, `'use strict'` per file) | "any recent version" — no engines field | [package.json](../../package.json), [README.md](../../README.md) install section |
 | Dependencies | **none** — no `dependencies`, no `devDependencies`; only `node:` builtins (`node:fs`, `node:path`, `node:test`, `node:assert`) | — | [package.json](../../package.json), imports in [policy.js](../../scripts/policy.js#L13-L14) |
 | Test framework | `node:test` + `node:assert` | — | [package.json](../../package.json), [test/](../../test) |
-| Plugin manifest | Claude Code plugin + marketplace manifests | plugin `0.2.0` | [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json), [marketplace.json](../../.claude-plugin/marketplace.json) |
-| OpenCode package | ESM (`"type": "module"`), zero deps, plain `{ id, setup(ctx) }` | `opencode-agentic-deal-scout` `0.2.0` | [opencode/package.json](../../opencode/package.json), [opencode/index.js](../../opencode/index.js) |
+| Plugin manifest | Claude Code plugin + marketplace manifests | plugin `0.2.1` | [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json), [marketplace.json](../../.claude-plugin/marketplace.json) |
+| OpenCode package | ESM (`"type": "module"`), zero deps, plain `{ id, setup(ctx) }` | `opencode-agentic-deal-scout` `0.2.1` | [opencode/package.json](../../opencode/package.json), [opencode/index.js](../../opencode/index.js) |
 | Browser access | The adapter-selected browser MCP tools, overlaid onto that browser's own logged-in session | — | [agents/deal-scout.md](../../agents/deal-scout.md#L4), [opencode/agents/deal-scout.md](../../opencode/agents/deal-scout.md#L4-L13), [browsers/](../../browsers) |
 | Hook integration | Claude Code `PreToolUse` / `PostToolUse` command hooks; OpenCode V2 `ctx.tool.hook("execute.before"/"execute.after")` | — | [hooks/hooks.json](../../hooks/hooks.json), [opencode/index.js](../../opencode/index.js#L110-L140) |
 
@@ -43,7 +43,8 @@ used (on this machine it resolves to the Windows Store shim) — see plan §3.1 
 ### 1. Skill — entry point and orchestrator
 Claude Code: [`skills/find-best-deal/SKILL.md`](../../skills/find-best-deal/SKILL.md), invoked as
 `/agentic-deal-scout:find-best-deal`. OpenCode: [`opencode/skills/find-best-deal/SKILL.md`](../../opencode/skills/find-best-deal/SKILL.md),
-registered by the plugin as skill id `find-best-deal` (use it via the `skill` tool / `@find-best-deal`).
+registered by the plugin as skill id `find-best-deal` and exposed as the `/find-best-deal` slash
+command (the model can also load it via the `skill` tool / `@find-best-deal`).
 Both run in the **main thread**. They own preflight (guard selftest and confirming the subagent's
 granted browser tools are available), requirements intake, telling the user to log in themselves,
 spawning the subagent in the **foreground** (Claude foreground subagent; OpenCode `subagent` with

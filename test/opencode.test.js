@@ -32,6 +32,8 @@ async function setupPlugin(over = {}) {
   const { default: plugin } = await loadPlugin();
   const skills = new Map();
   const agents = new Map();
+  const commands = new Map();
+  const prompts = [];
   const hooks = {};
   const disposed = [];
   const sessions = new Map([['deal-session', { agent: 'deal-scout' }], ['other-session', { agent: 'other-agent' }]]);
@@ -48,6 +50,12 @@ async function setupPlugin(over = {}) {
         return { dispose: async () => {} };
       },
     },
+    command: {
+      transform: async (cb) => {
+        cb({ add: (definition) => commands.set(definition.name, definition) });
+        return { dispose: async () => {} };
+      },
+    },
     tool: {
       hook: async (name, cb) => {
         hooks[name] = cb;
@@ -56,12 +64,16 @@ async function setupPlugin(over = {}) {
     },
     session: {
       get: async ({ sessionID }) => sessions.get(sessionID),
+      prompt: async (input) => {
+        prompts.push(input);
+        return {};
+      },
     },
     ...over,
   };
   if (over && over.session) ctx.session = over.session;
   const cleanup = await plugin.setup(ctx);
-  return { plugin, ctx, skills, agents, hooks, disposed, sessions, cleanup };
+  return { plugin, ctx, skills, agents, commands, prompts, hooks, disposed, sessions, cleanup };
 }
 
 function parseStatic(md) {
@@ -95,9 +107,10 @@ test('setup registers skill, agent and scoped tool hooks without reading the reg
   process.env.DEAL_SCOUT_BROWSERS_DIR = path.join(ROOT, 'does-not-exist-browsers');
   process.env.DEAL_SCOUT_SITES_DIR = path.join(ROOT, 'does-not-exist-sites');
   try {
-    const { skills, agents, hooks, disposed, cleanup } = await setupPlugin();
+    const { skills, agents, commands, hooks, disposed, cleanup } = await setupPlugin();
     assert.ok(skills.has('find-best-deal'));
     assert.ok(agents.has('deal-scout'));
+    assert.ok(commands.has('find-best-deal'));
     assert.deepEqual(Object.keys(hooks).sort(), ['execute.after', 'execute.before']);
     assert.equal(typeof cleanup, 'function');
     cleanup();
@@ -108,6 +121,23 @@ test('setup registers skill, agent and scoped tool hooks without reading the reg
     if (oldSites === undefined) delete process.env.DEAL_SCOUT_SITES_DIR;
     else process.env.DEAL_SCOUT_SITES_DIR = oldSites;
   }
+});
+
+test('the find-best-deal slash command prompts the session to use the skill with its arguments', async () => {
+  const { commands, prompts } = await setupPlugin();
+  const command = commands.get('find-best-deal');
+  assert.ok(command);
+  await command.execute({ sessionID: 's1', prompt: { text: 'laptop under 50000' }, delivery: 'steer' });
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].sessionID, 's1');
+  assert.equal(prompts[0].delivery, 'steer');
+  assert.match(prompts[0].text, /find-best-deal skill/);
+  assert.match(prompts[0].text, /laptop under 50000/);
+
+  await command.execute({ sessionID: 's1', prompt: { text: '' }, delivery: 'queue' });
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1].text, /Use the find-best-deal skill/);
+  assert.equal(prompts[1].delivery, 'queue');
 });
 
 test('the registered skill substitutes the repo root and uses the foreground flat subagent', async () => {
@@ -255,17 +285,17 @@ test('DS-4 metadata pin: renamed manifests, package and setup describe both harn
   const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
 
   assert.equal(plugin.name, 'agentic-deal-scout');
-  assert.equal(plugin.version, '0.2.0');
+  assert.equal(plugin.version, '0.2.1');
   assert.match(plugin.description, /Claude Code and OpenCode/);
   assert.equal(market.name, 'agentic-deal-scout');
   assert.equal(market.plugins[0].name, 'agentic-deal-scout');
   assert.match(market.description, /Claude Code and OpenCode/);
   assert.match(market.plugins[0].description, /Claude Code and OpenCode/);
   assert.equal(pkg.name, 'agentic-deal-scout');
-  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.version, '0.2.1');
   assert.match(pkg.description, /Claude Code and OpenCode/);
   assert.equal(openPkg.name, 'opencode-agentic-deal-scout');
-  assert.equal(openPkg.version, '0.2.0');
+  assert.equal(openPkg.version, '0.2.1');
   assert.equal(openPkg.type, 'module');
   assert.equal(openPkg.exports['.'], './index.js');
   assert.match(hooks.description, /agentic-deal-scout/);

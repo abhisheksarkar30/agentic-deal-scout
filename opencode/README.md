@@ -8,7 +8,7 @@ Flipkart, including price-history verdicts and brand-authenticity evidence.
 | Path | What it is |
 | --- | --- |
 | `package.json` | ESM package manifest (`opencode-agentic-deal-scout`, zero dependencies). |
-| `index.js` | Default `{ id: "deal-scout", setup(ctx) }`: registers the skill, subagent, and scoped tool hooks. |
+| `index.js` | Default `{ id: "deal-scout", setup(ctx) }`: registers the skill, `/find-best-deal` command, subagent, and scoped tool hooks. |
 | `skills/find-best-deal/SKILL.md` | OpenCode-native skill (uses the `${DEAL_SCOUT_ROOT}` root placeholder). |
 | `agents/deal-scout.md` | OpenCode-native `deal-scout` subagent: `mode: subagent`, deny-all permissions + exact seven-tool allow list, no `model:` key. |
 | `../test/opencode.test.js` | Stubbed-context tests for registration, policy hooks, and metadata pins. |
@@ -38,14 +38,15 @@ Add the package directory to `~/.config/opencode/opencode.json(c)` (or a project
 }
 ```
 
-Then `/reload` (config edits are watched too). Ask OpenCode to use the `find-best-deal` skill, e.g.
-`@find-best-deal`. The skill spawns the flat `deal-scout` subagent foreground with `background: false`
-and waits for its returned report before scoring.
+Then `/reload` (config edits are watched too). Run `/find-best-deal` (or mention `@find-best-deal`).
+The skill spawns the flat `deal-scout` subagent foreground with `background: false` and waits for its
+returned report before scoring.
 
 ## Native plugin vs static fallback
 
-- **Native plugin (recommended):** `index.js` registers the `find-best-deal` skill with the repo root
-  substituted for `${DEAL_SCOUT_ROOT}`, registers `deal-scout` with the static permissions from
+- **Native plugin (recommended):** `index.js` registers the `find-best-deal` skill (with the repo root
+  substituted for `${DEAL_SCOUT_ROOT}`) and the `/find-best-deal` slash command, registers `deal-scout`
+  with the static permissions from
   `agents/deal-scout.md` verbatim, and enforces the URL/tool/landing policy through
   `ctx.tool.hook("execute.before")` → `evaluatePre` and `execute.after` → `evaluatePost`, scoped to the
   `deal-scout` session agent. Registry dirs are read per hook call after the scope gate;

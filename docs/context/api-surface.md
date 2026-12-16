@@ -61,8 +61,9 @@ Package: [opencode/package.json](../../opencode/package.json) (ESM, zero depende
 |---|---|---|
 | `ctx.skill.transform` | registers skill `find-best-deal` from `opencode/skills/find-best-deal/SKILL.md`; substitutes `${DEAL_SCOUT_ROOT}` with the repo root using forward slashes; `autoinvoke: true`; update-if-present else add | [opencode/index.js:47-59,99-103](../../opencode/index.js#L47-L59) |
 | `ctx.agent.transform` | registers flat agent `deal-scout` with `mode: subagent`, body + static `permissions` parsed verbatim from `opencode/agents/deal-scout.md`; **no `model`** assigned | [opencode/index.js:60-72,105-108](../../opencode/index.js#L60-L72) |
-| `ctx.tool.hook("execute.before")` | session agent via `ctx.session.get({sessionID})`; enforce only when `agent === "deal-scout"`; resolve registry dirs from env **inside callback after scope**; `evaluatePre`; `code === 2` → `throw new Error(reason)` | [opencode/index.js:74-93,110-119](../../opencode/index.js#L74-L93) |
-| `ctx.tool.hook("execute.after")` | same scope + per-call registry load; `evaluatePost`; `{decision:"block"}` → throw to discard the result | [opencode/index.js:121-140](../../opencode/index.js#L121-L140) |
+| `ctx.command.transform` | registers `/find-best-deal` slash command; execute calls `ctx.session.prompt` with "Use the find-best-deal skill…" plus the command arguments | [opencode/index.js:110-123](../../opencode/index.js#L110-L123) |
+| `ctx.tool.hook("execute.before")` | session agent via `ctx.session.get({sessionID})`; enforce only when `agent === "deal-scout"`; resolve registry dirs from env **inside callback after scope**; `evaluatePre`; `code === 2` → `throw new Error(reason)` | [opencode/index.js:74-93,124-133](../../opencode/index.js#L74-L93) |
+| `ctx.tool.hook("execute.after")` | same scope + per-call registry load; `evaluatePost`; `{decision:"block"}` → throw to discard the result | [opencode/index.js:135-154](../../opencode/index.js#L135-L154) |
 
 Setup reads no registry (registration survives a broken `sites/` or `browsers/` dir); a missing
 sessionID, absent/non-function `ctx.session.get`, or throwing lookup leaves the call untouched
