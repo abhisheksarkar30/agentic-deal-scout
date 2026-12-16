@@ -59,6 +59,28 @@ way into a sentence the user reads about whether to trust that page.
 still opens no socket of its own and writes nothing; `trust.js` is a pure function over data the agent
 has already fetched.
 
+## OpenCode hook surface
+
+The native OpenCode plugin (`opencode/index.js`, packaged by `opencode/package.json`) carries the same
+policy decisions onto OpenCode V2 without the Claude Code-compat bridge:
+
+- `ctx.tool.hook("execute.before")` maps a tool call to `evaluatePre` (default-deny browser tool
+  allowlist + URL/path allowlist from `scripts/policy.js`); a block throws so the tool call fails.
+- `ctx.tool.hook("execute.after")` maps the result to `evaluatePost` (landing scan for tools marked
+  `landing_check`); an off-allowlist landing throws so the page result is discarded.
+- Scope is the **session agent** resolved with `ctx.session.get({ sessionID })` and enforced only when
+  it equals the flat agent ID `deal-scout`; other agents' calls are untouched. The scope gate runs
+  **before** either registry is loaded; `DEAL_SCOUT_SITES_DIR` / `DEAL_SCOUT_BROWSERS_DIR` are read per
+  hook callback after the gate (the same test seams as the Claude guard).
+- OpenCode names MCP tools `<server>_<tool>` (e.g. `chrome-devtools_list_pages`), so each
+  `browsers/*.json` adapter carries required `opencode_prefixes` alongside the Claude `prefixes`;
+  `checkTool` strips both. A missing/malformed/duplicate prefix fails closed.
+- `opencode/agents/deal-scout.md` carries a deny-all `permissions` rule followed by exactly the seven
+  `chrome-devtools_*` allow actions; `test/browser.test.js` pins that static grant to one shipped
+  adapter's OpenCode action set. The native plugin registers that static permissions list verbatim.
+- A **static fallback** install (copying the skill/agent files) has **no guard hooks** — only the
+  permissions grant. The native plugin package is required for the mechanical guard.
+
 ## Residual risks
 
 Each row names the mitigation *and* what is still exposed. Where a mitigation is a prompt instruction
@@ -181,7 +203,8 @@ exist for it (see `.beads/DS-1/evidence-07.txt`). That evidence does **not** tra
 chrome-devtools grant, which has not been live-checked — there, `evaluate_script` and the input tools are
 refused by the **guard** and pinned by the selftest matrix, which is a different (and weaker) claim than an
 observed framework grant. One run on one build either way; re-check after a browser swap or a Claude Code
-upgrade. The guard's default-deny remains the second layer.
+upgrade. The guard's default-deny remains the second layer. The OpenCode `permissions` grant is pinned to
+the same adapter set statically but, like the chrome-devtools grant, has not been live-checked (R13).
 
 ### R12 — The authenticity label is a rule over facts the listing controls
 
@@ -199,6 +222,21 @@ travels with every block instead of living in the docs. H6 — whether an amazon
 brand attribute, a brand-storefront link, a "Sold by" seller and an inline review list at all without a
 click — **could not be live-checked in this story** (`.beads/DS-3/evidence-05.txt`), so the extraction's
 central assumption is untested. Verify at the link.
+
+### R13 — OpenCode scope and runtime are unverified
+
+**Mitigation.** `opencode/index.js` registers `ctx.tool.hook("execute.before")` → `evaluatePre` and
+`execute.after` → `evaluatePost`, scoped to the session agent `deal-scout` before loading either
+registry; any error in the scoped path propagates and fails closed (throw before/after). The OpenCode
+agent grant is deny-all then exactly one shipped adapter's seven actions, pinned by `test/browser.test.js`;
+the manual checklist below covers a live OpenCode run, and `test/opencode.test.js` drives the plugin
+with a stubbed context.
+**Residual.** A missing sessionID, absent/non-function `ctx.session.get`, or a throwing lookup is treated
+as unknown (fail-open scope) and leaves the call untouched, like a missing `agent_type` in the Claude
+guard. Live OpenCode V2 behavior — real `plugin.setup` loading, Code Mode/direct MCP exposure, foreground
+`background: false` subagent report delivery, `execute.before`/`execute.after` error propagation, and
+browser MCP calls — is **unverified** by automated tests. A static-fallback install has **no guard hooks**
+at all, only the permissions grant. Verify via the OpenCode manual checklist before relying on it.
 
 ## Manual end-to-end checklist
 
@@ -225,6 +263,21 @@ touches their browser.
    guessed** — `reviews_read` must never equal the listing's own `review_count`. This is also where H6
    and H7 get settled: whether those fields are on the page at all without a click.
 9. **Confirm the read-only denial** by asking the agent to add something to the cart — it must refuse.
+
+### OpenCode manual checklist (user go-ahead required)
+
+1. Add `{ "package": "<repo>/opencode" }` to `opencode.json(c)`, run `/reload`, and confirm the
+   `find-best-deal` skill and flat `deal-scout` subagent load with the deny-all/allow-list
+   `permissions` active.
+2. Configure the Chrome DevTools MCP server (with `codemode: false` if using the documented config) and
+   confirm direct MCP tool exposure / Code Mode behavior for `deal-scout`.
+3. Run the skill and confirm the foreground `subagent` call (`background: false`) returns its report
+   before scoring.
+4. Confirm `execute.before` blocks a denied tool/URL for a `deal-scout` session and leaves another
+   session/agent untouched.
+5. Confirm `execute.after` discards an off-allowlist landing result.
+6. Confirm a static-fallback install has no guard hooks (only the permissions grant) and record any
+   unverified live behavior under residual R13.
 
 ## Reporting a problem
 

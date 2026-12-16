@@ -2,8 +2,8 @@
 
 A Claude Code and OpenCode plugin that researches shopping sites (Amazon.in, Flipkart) to find the best
 deal and best product for a given requirement — comparing it against your wishlist, cart, and
-saved-for-later items on sites you're already logged into, plus price history: when the price was usually
-lowest and when the next dip can be expected.
+saved-for-later items on sites you're already logged into, plus price history (when the price was usually
+lowest and when the next dip can be expected) and brand-authenticity evidence.
 
 **Read-only.** It cannot buy anything, change your account, or handle your credentials. Nothing is ever
 added to a cart or wishlist, and no order or payment page is opened.
@@ -32,6 +32,60 @@ the browsers the plugin ships an adapter for. **Two ship:**
 extension — and the Claude in Chrome extension. The browser is configuration, not a hard dependency: see
 [Swapping the browser](#swapping-the-browser).
 
+## OpenCode
+
+The repo is also a native OpenCode V2 plugin. Add the package directory to `opencode.json(c)`:
+
+```jsonc
+{
+  "plugins": [
+    { "package": "<absolute path to this repo>/opencode" }
+  ]
+}
+```
+
+Then reload OpenCode (`/reload`; config edits are also watched). The plugin registers:
+
+- the `find-best-deal` skill (ask OpenCode to use it, e.g. `@find-best-deal`);
+- the flat `deal-scout` subagent, with a deny-all `permissions` list followed by only the seven
+  `chrome-devtools_*` allow actions;
+- the scoped guard hooks (`execute.before` → `evaluatePre`, `execute.after` → `evaluatePost`).
+
+The skill spawns `deal-scout` with OpenCode's `subagent` tool foreground (`background: false`) and waits
+for its returned report before scoring. It is model-independent, like the Claude Code path: no `model:`
+key is set in `opencode/agents/deal-scout.md`.
+
+Configure the default browser MCP server under OpenCode:
+
+```jsonc
+{
+  "mcp": {
+    "servers": {
+      "chrome-devtools": {
+        "type": "local",
+        "command": [
+          "npx", "-y", "chrome-devtools-mcp@latest",
+          "--no-performance-crux", "--no-usage-statistics"
+        ],
+        "codemode": false
+      }
+    }
+  }
+}
+```
+
+`codemode: false` keeps MCP tools directly visible; the deal-scout agent's permissions deny `*` and
+allow only the seven `chrome-devtools_*` tools (which also denies Code Mode's `execute`). Restart or
+`/reload` OpenCode after editing config. Run `npm test` (includes `test/opencode.test.js`) and
+`node scripts/guard.js selftest` from the checkout.
+
+**Static fallback (no guard hooks).** Copy `opencode/skills/find-best-deal/SKILL.md` to
+`.opencode/skills/find-best-deal/SKILL.md` and `opencode/agents/deal-scout.md` to
+`.opencode/agents/deal-scout.md`, and replace the `${DEAL_SCOUT_ROOT}` placeholder in the skill with
+the absolute repo root using forward slashes. That install has **only** the agent's deny-all
+`permissions` grant — no `execute.before` / `execute.after` guard hooks. Use the native plugin package
+for the mechanical URL/tool guard. See [opencode/README.md](opencode/README.md) for the package layout.
+
 ## Use
 
 ```
@@ -41,7 +95,7 @@ extension — and the Claude in Chrome extension. The browser is configuration, 
 1. **Say what you're looking for.** Budget, must-haves, brands to avoid, any cards or offers you actually
    hold, and — if you're buying by a certain date — a deadline. The deadline is what makes a
    buy-now-or-wait answer possible rather than a vague one.
-2. **Log in yourself**, in the Chrome window Claude is connected to, if you want the cart / wishlist /
+2. **Log in yourself**, in the browser window the harness drives, if you want the cart / wishlist /
    saved-for-later comparison. The plugin never asks for credentials and never signs in for you. Skip this
    and the run still works, using public results only.
 3. **Read the report.** Best product and best deal (they can differ), a comparison table including
@@ -158,26 +212,29 @@ marketplace show.
 
 ## Model and browser independence
 
-**No model dependency.** Nothing here requires a Claude model. There is no `model:` key in any
-frontmatter, and nothing in `scripts/`, `sites/` or `data/` names one. The deterministic core —
-`score.js`, `history.js`, `trust.js`, `report.js` — is plain Node with zero dependencies, so the plugin runs
-unchanged under whichever model your session is using.
+**No model dependency.** Nothing here requires a Claude model. There is no `model:` key in either
+harness's frontmatter (`agents/deal-scout.md`, `opencode/agents/deal-scout.md`), and nothing in
+`scripts/`, `sites/` or `data/` names one. The deterministic core — `score.js`, `history.js`,
+`trust.js`, `report.js` — is plain Node with zero dependencies, so the plugin runs unchanged under
+whichever model your session is using.
 
 **The browser is configuration.** Which browser tools the research subagent may call, which must carry a
 URL, and which get a landing check are all one `browsers/*.json` file, not code. The guard enforces that
 registry on every MCP tool call.
 
-**Two browsers ship**, and the subagent's `tools:` grant picks between them — the guard allows the union
-of what the registry holds, so both can be configured at once:
+**Two browsers ship**, and the subagent's Claude `tools:` list or OpenCode `permissions` block picks
+between them — the guard allows the union of what the registry holds, so both can be configured at once:
 
 | Adapter | Server | Needs |
 |---|---|---|
 | `browsers/chrome-devtools.json` | [Chrome DevTools MCP](#chrome-devtools-mcp) | any Chromium browser; **no Anthropic extension** |
 | `browsers/claude-in-chrome.json` | Claude in Chrome | the Claude extension, connected |
 
-**One harness-supplied value.** `${CLAUDE_PLUGIN_ROOT}` appears only in the skill's shell commands and
-the two hook commands; no script reads it. `report.js` and `guard.js` resolve `sites/`, `browsers/` and
-`data/` from their own location, so both work from any working directory.
+**One harness-supplied value per harness.** `${CLAUDE_PLUGIN_ROOT}` appears only in the Claude skill's
+shell commands and the two hook commands; `${DEAL_SCOUT_ROOT}` appears only in the OpenCode skill's
+shell commands and is substituted by `opencode/index.js` when it registers the skill (a static fallback
+copy replaces it by hand). No script reads either. `report.js` and `guard.js` resolve `sites/`,
+`browsers/` and `data/` from their own location, so both work from any working directory.
 
 ## Chrome DevTools MCP
 
@@ -206,23 +263,30 @@ Three things worth knowing before you start:
 
 It also differs from the Claude in Chrome toolset in ways the subagent's prompt states explicitly: every
 page-scoped tool takes a numeric `pageId` read from `list_pages`, `new_page` opens a tab *and* loads its
-URL in one call, and `take_snapshot` — an accessibility-tree read — is the only page-reading tool.
+URL in one call, and `take_snapshot` — an accessibility-tree read — is the only page-reading tool. Under
+OpenCode those tools are named `chrome-devtools_list_pages`, `chrome-devtools_new_page`,
+`chrome-devtools_navigate_page`, `chrome-devtools_take_snapshot`, and so on.
 
 ## Swapping the browser
 
-**If the browser you want is one of the two above, this is a one-line change**: rewrite the `tools:` list
-in `agents/deal-scout.md` with the other adapter's names, keep its prefix, reload. `test/browser.test.js`
-fails if the grant stops naming exactly one shipped adapter's tool set, so the two lists cannot drift
-apart silently.
+**If the browser you want is one of the two above, this is a one-line grant change per harness**: on
+Claude Code rewrite the `tools:` list in `agents/deal-scout.md` with the other adapter's prefixed names;
+on OpenCode rewrite the `permissions` block in `opencode/agents/deal-scout.md` with the other adapter's
+`{ action: "<opencode_prefix><tool>", resource: "*", effect: allow }` entries in its `allow` order after
+the deny-all rule. Reload after editing. `test/browser.test.js` fails if either grant stops naming
+exactly one shipped adapter's tool set, so the grants and registry cannot drift apart silently.
 
 **If it is a browser nobody ships**, adding it is adding a file — but unlike adding a site it is **not
-only** a file, because the subagent's tool grant is fixed Markdown. Three steps:
+only** a file, because the subagent grants are fixed Markdown. Three steps:
 
 1. **Add `browsers/<id>.json`**, by copying `browsers/claude-in-chrome.json` and replacing its arrays:
 
-   - `prefixes` — the MCP server names its tools arrive under, each ending in `__`. A tool under any
-     prefix not listed here is denied, so a browser whose server name nobody wrote down is a browser
+   - `prefixes` — the Claude MCP server names its tools arrive under, each ending in `__`. A tool under
+     any prefix not listed here is denied, so a browser whose server name nobody wrote down is a browser
      nothing may call.
+   - `opencode_prefixes` — the OpenCode `<server>_` prefixes its tools arrive under, each longer than
+     one character, ending in a single `_`, containing no `__`, and unique across the union of
+     `prefixes` and `opencode_prefixes`. Required; malformed or duplicate values fail closed.
    - `allow` — the bare tool names the agent may call; everything else is default-denied. This is the
      read-only guarantee, so keep it as tight as you can stand.
    - `url_bearing` — the tools whose call must carry a `url`. A missing one fails closed.
@@ -234,12 +298,14 @@ only** a file, because the subagent's tool grant is fixed Markdown. Three steps:
    policy that isn't what you think it is. Two adapters may not claim the same server prefix or the same
    tool name: that would make "which policy applies" depend on load order, so it is a load error instead.
 
-2. **Rewrite the subagent's `tools:` list** in `agents/deal-scout.md` to that server's names. This is
-   the step that cannot be generated, and the one people forget: if the two lists disagree, the agent
-   either holds a tool the guard denies or has no policy for the tool it was granted.
+2. **Rewrite the subagent grants**: the Claude `tools:` list in `agents/deal-scout.md`, and the OpenCode
+   `permissions` block in `opencode/agents/deal-scout.md` (`<opencode_prefix><tool>` allow actions in
+   its `allow` order). This is the step that cannot be generated, and the one people forget: if a grant
+   and the registry disagree, the agent either holds a tool the guard denies or has no policy for the
+   tool it was granted.
 
-3. **Reload.** Restart, or run `/reload-plugins`. If you installed from a marketplace, also bump
-   `version` in `.claude-plugin/plugin.json` and run
+3. **Reload.** Restart, or run `/reload-plugins` on Claude Code / `/reload` on OpenCode. If you installed
+   from a Claude marketplace, also bump `version` in `.claude-plugin/plugin.json` and run
    `claude plugin update agentic-deal-scout@agentic-deal-scout` — that is what refreshes the *cache* copy.
 
    > Measured on Claude Code 2.1.287 rather than assumed: for a `directory`-source marketplace the harness
@@ -266,9 +332,10 @@ controls are **unverified** on this build, and that document says which.
 ## Design
 
 The full design plan is in `docs/planning/`. The short version: the model extracts, deterministic scripts
-judge (`scripts/score.js`, `scripts/history.js`, `scripts/trust.js`), and a hook (`scripts/guard.js`, wired in
-`hooks/hooks.json`) enforces two allowlists on the research subagent — a per-site path allowlist
-(`sites/*.json`) and a per-browser tool allowlist (`browsers/*.json`).
+judge (`scripts/score.js`, `scripts/history.js`, `scripts/trust.js`), and a guard (`scripts/guard.js`,
+wired in `hooks/hooks.json` for Claude Code and by `opencode/index.js` for OpenCode) enforces two
+allowlists on the research subagent — a per-site path allowlist (`sites/*.json`) and a per-browser tool
+allowlist (`browsers/*.json`).
 
 ```bash
 npm test    # node --test, zero dependencies

@@ -9,7 +9,7 @@ fallback caveat, grant selector, permissions/no-model), §3.2 (`opencode_prefixe
 - **Bead ID**: br-DS-4-05
 - **Priority**: P1 (high — operators and users need the OpenCode install path, browser schema, and
   the honest static-fallback/residual caveats before relying on the OpenCode surface)
-- **Status**: pending
+- **Status**: done
 - **Original Estimate**: 1h
 - **Dependencies**: br-DS-4-01, br-DS-4-03, br-DS-4-04
 - **Blocks**: None
@@ -168,3 +168,25 @@ lands.
 - `docs/SECURITY.md` (modify — OpenCode hook mapping/scope/prefix naming, R13 residual, OpenCode
   manual checklist; preserve br-DS-4-01 rename)
 - `CLAUDE.md` (modify — Layout entries for `opencode/` and `test/opencode.test.js` only)
+
+## Review Notes
+
+- README now has a dedicated **OpenCode** section (native package install, `/reload`, skill/subagent
+  usage + foreground flow, Chrome DevTools MCP `codemode: false` config, tests, static-fallback
+  no-guard-hooks caveat), documents `${DEAL_SCOUT_ROOT}` beside `${CLAUDE_PLUGIN_ROOT}`, documents
+  required `opencode_prefixes` in the browser schema, updates model/browser independence and
+  "Swapping the browser" for both `tools:` and OpenCode `permissions`, and updates the Design summary.
+- Created `opencode/README.md` (layout, install, native vs static fallback, model independence, tests,
+  unverified R13 caveat).
+- `docs/SECURITY.md` gained an OpenCode hook-surface section (pre/post mapping, session-agent scope,
+  `<server>_<tool>` / `opencode_prefixes`, scoped per-callback env seams, static-fallback caveat),
+  R13 mitigation/residual (including session-lookup fail-open and live unverified behavior), updated
+  R11 note, and the OpenCode manual checklist.
+- `CLAUDE.md` Layout lists `opencode/` files, `test/opencode.test.js`, and `browsers/*.json`
+  Claude+OpenCode prefixes.
+- Read-through confirmed every added/changed OpenCode security claim has mitigation + residual,
+  static-fallback no-guard-hooks caveat appears in both READMEs, and R13 states live runtime/session
+  lookup are unverified. `git diff --name-only -- docs/context` is empty (Phase 5.6 refresh pending).
+- Verified: `npm test` → 199/199 pass (metadata pin green); `node scripts/guard.js selftest` → exit 0,
+  `selftest OK: 60 cases`.
+- Live OpenCode manual checklist remains pending user's explicit go-ahead; not claimed as executed.
