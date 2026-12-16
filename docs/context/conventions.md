@@ -9,13 +9,19 @@ in source.
 ## Naming & layout
 
 - One file per concern under `scripts/`, each CommonJS, each a thin layer: `policy` (pure
-  decisions) → `guard` (hook I/O) / `score` / `history` / `trust` → `report` (merge). No script
+  decisions) → `guard` (hook I/O; `evaluatePre`/`evaluatePost` exported, `main()` only under
+  `require.main === module`) / `score` / `history` / `trust` → `report` (merge). No script
   reaches into another's internals; only the documented exports are used. `trust.js` is the one
   sibling that imports another engine's public surface (`MAX_NUMBER`, `MAX_STRING_LENGTH`,
   `sanitize` from `score.js`) rather than only `policy.js` — which is why `MAX_REVIEWS_READ` lives in
   `score.js`: the direction is one-way and a reverse import would close a require cycle.
-- **Zero dependencies, permanently.** No `dependencies`, no `devDependencies`, no `npm install`.
-  Only `node:`-prefixed builtins. [CLAUDE.md](../../CLAUDE.md) states this as a project rule.
+- The OpenCode harness surface lives under `opencode/`: ESM package (`"type": "module"`, zero deps),
+  `opencode/index.js` importing the CommonJS scripts via `createRequire`, and OpenCode-native static
+  copies `opencode/skills/find-best-deal/SKILL.md` / `opencode/agents/deal-scout.md`. The Claude copies
+  under `skills/` and `agents/` stay the Claude authority; neither is edited for OpenCode policy.
+- **Zero dependencies, permanently.** No `dependencies`, no `devDependencies`, no `npm install`. Only
+  `node:`-prefixed builtins; `opencode/package.json` also has no `@opencode/plugin` dependency (plain
+  `{ id, setup }` default export). [CLAUDE.md](../../CLAUDE.md) states this as a project rule.
 - Module shape, in this order: `'use strict';` → file-level JSDoc block → `require`s → exported
   tunable constants → helpers → entry point → `module.exports` at the bottom
   ([policy.js](../../scripts/policy.js), [score.js](../../scripts/score.js), [history.js](../../scripts/history.js)).
@@ -30,7 +36,8 @@ in source.
   act with a test to update. A validation **bound** rather than a knob (`MAX_REVIEWS_READ`) is
   deliberately *not* exported.
 - Data files are data, not code: a new site is a new `sites/*.json`, a new browser is a new
-  `browsers/*.json`, a shifted sale window is an edit to `data/sale-calendar.json`.
+  `browsers/*.json` (including required `opencode_prefixes`), a shifted sale window is an edit to
+  `data/sale-calendar.json`.
 - Naming follows the codebase's own vocabulary — `adapter`, `covers`, `allow`/`deny`, `candidate`,
   `effective_price`, `rating_adj`, `verdict`, `gap`, `blocked`. See [glossary.md](glossary.md).
   Use these exact identifiers when grepping.
@@ -54,13 +61,14 @@ in source.
 ## Dependency injection / composition
 
 There is no DI container and no framework. Composition is: pass `adapters` in as an argument
-(`score(input, adapters)`), and read environment only at the four documented seams
-(`CLAUDE_PLUGIN_ROOT` for the skill's shell paths, `DEAL_SCOUT_SITES_DIR` / `DEAL_SCOUT_BROWSERS_DIR`
-for the two registries, `DEAL_SCOUT_AGENT_TYPE` for the guard's scope — the last three test/portability
-seams). Anything
-else that varies (the clock, the sale calendar, the deadline) is an **option object the caller
-supplies** — `history.analyze(raw, { today, deadline, saleCalendar })` takes `today` precisely so
-"tests never read the clock" ([history.js:143-146](../../scripts/history.js#L143-L146)).
+(`score(input, adapters)`), and read environment only at the documented seams
+(`CLAUDE_PLUGIN_ROOT` for Claude skill shell paths, `DEAL_SCOUT_ROOT` as the OpenCode skill's
+root placeholder substituted at registration, `DEAL_SCOUT_SITES_DIR` / `DEAL_SCOUT_BROWSERS_DIR` for
+the two registries — read per OpenCode hook callback as well as by the Claude guard — and
+`DEAL_SCOUT_AGENT_TYPE` for the Claude guard's scope; the last three are test/portability seams).
+Anything else that varies (the clock, the sale calendar, the deadline) is an **option object the
+caller supplies** — `history.analyze(raw, { today, deadline, saleCalendar })` takes `today` precisely
+so "tests never read the clock" ([history.js:143-146](../../scripts/history.js#L143-L146)).
 
 ## Comments
 
@@ -75,10 +83,11 @@ Comments here carry the *why* and the *provenance*, not the what. Expect three r
 
 > ⚠️ **R-numbers are overloaded.** In the DS-1 plan (`docs/planning/DS-1-deal-scout-plugin.md`),
 > `R1`–`R10` in **§2** are *requirements*, while `R1`–`R9` in **§6** are *residual risks*.
-> [docs/SECURITY.md](../../docs/SECURITY.md) uses `R1`–`R12` for residual risks and never for
-> requirements. A bare "(R4)" in a code comment means the residual-risk numbering, matching
-> SECURITY.md. **DS-3's own plan reuses the same letters for its own §6 risks** (`R1`–`R6`), so a
-> bare "(R1)" in `trust.js` means *the DS-3 plan's* R1, not SECURITY.md's.
+> [docs/SECURITY.md](../../docs/SECURITY.md) uses `R1`–`R13` for residual risks and never for
+> requirements (`R13` = OpenCode session lookup / live behavior unverified). A bare "(R4)" in a code
+> comment means the residual-risk numbering, matching SECURITY.md. **DS-3's own plan reuses the same
+> letters for its own §6 risks** (`R1`–`R6`), so a bare "(R1)" in `trust.js` means *the DS-3 plan's*
+> R1, not SECURITY.md's; the DS-4 plan has its own `R1`–`R5` risk list too.
 
 ## Logging & observability
 
@@ -87,17 +96,18 @@ No logging library, and no `console.*` anywhere in `scripts/`. Deliberate stream
 | Stream | Carries |
 |---|---|
 | stdout | the report JSON ([report.js:92](../../scripts/report.js#L92)); the selftest OK line ([guard.js:288](../../scripts/guard.js#L288)); the PostToolUse `{"decision":"block",…}` JSON ([guard.js:151-161](../../scripts/guard.js#L151-L161)) |
-| stderr | every block reason, prefixed `claude-deal-scout guard: ` ([guard.js:65](../../scripts/guard.js#L65)); `report.js` errors; selftest MISS lines |
+| stderr | every Claude guard block reason, prefixed `deal-scout guard: ` ([guard.js:65](../../scripts/guard.js#L65)); `report.js` errors; selftest MISS lines. OpenCode blocks throw an `Error` whose message is the reason (prefix stripped) |
 | exit code | `0` = allow / success, `2` = blocked (the only blocking code) |
 
 ## Testing conventions
 
 - **`node:test` + `node:assert`, one test file per concern**: `test/policy.test.js`,
   `test/guard.test.js`, `test/score.test.js`, `test/history.test.js`, `test/trust.test.js`,
-  `test/report.test.js`, `test/adapter.test.js`, `test/browser.test.js`. No framework, no fixtures
-  library, no mocks.
-  (`policy.js` owns two of them — `policy.test.js` for the URL policy, `browser.test.js` for the
-  browser registry — because the two registries are deliberately separate concerns.)
+  `test/report.test.js`, `test/adapter.test.js`, `test/browser.test.js`, `test/opencode.test.js`.
+  No framework, no fixtures library, no mocks. (`policy.js` owns two of them — `policy.test.js` for
+  the URL policy, `browser.test.js` for the browser registry — because the two registries are
+  deliberately separate concerns. `opencode.test.js` drives `opencode/index.js` with a stubbed
+  OpenCode context.)
 - Test names are **full behavioural sentences**, including the negative case:
   `'a single kind exceeding the price sets offer_implausible and floors effective_price'`,
   `'checkUrl denies hosts that are not exactly an adapter host'`.
@@ -107,8 +117,8 @@ No logging library, and no `console.*` anywhere in `scripts/`. Deliberate stream
 - `test/adapter.test.js` covers any adapter file automatically by reading `sites/` — adding an
   adapter needs no new test.
 - Every guard test is expected to have a **negative control**: remove the defence and the test must
-  fail. The list is plan §5.4 — now **14** controls across DS-1 (1–8), DS-2 (9–10) and DS-3 (11–14),
-  all mutation-and-revert, all executed.
+  fail. The list is plan §5.4 — now **23** controls across DS-1 (1–8), DS-2 (9–10), DS-3 (11–14) and
+  DS-4 (15–23), all mutation-and-revert, all executed.
 - Run with `npm test` (`node --test`). No coverage tool, no lint config, no formatter config
   exists in the repo.
 
@@ -128,14 +138,14 @@ style, read off the source:
   See `git log`.
 - Branch: **one `feat/ds-<n>-<slug>` branch per story, cut from `origin/main`** — not from local
   `main`, which is stale, and not from the previous story's branch. `feat/ds-1-deal-scout-plugin`
-  (now merged as PR #1), `feat/ds-2-vendor-agnostic-browser-tools` (#2) and
-  `feat/ds-3-brand-authenticity-and-review-trust` were each cut that way. `CLAUDE.md`'s
-  "Branch: `feat/ds-1-deal-scout-plugin` off `main`" line is the DS-1-era wording of this rule and
-  is stale as a literal.
+  (merged as PR #1), `feat/ds-2-vendor-agnostic-browser-tools` (#2),
+  `feat/ds-3-brand-authenticity-and-review-trust` (#3) and `feat/ds-4-opencode-plugin` were each cut
+  that way.
 - **Bump `version` in [.claude-plugin/plugin.json](../../.claude-plugin/plugin.json) on every
   change to this plugin** — an installed cache copy goes stale otherwise
-  ([CLAUDE.md](../../CLAUDE.md)). Note the two manifests version independently:
-  `plugin.json` is at `0.1.14`, `package.json` at `0.1.0` and never deployed.
+  ([CLAUDE.md](../../CLAUDE.md)). The manifests version independently: `plugin.json` is at `0.2.0`,
+  `package.json` at `0.2.0`, and `opencode/package.json` at `0.2.0` (the OpenCode package is loaded
+  from its directory; it carries a version for metadata/pins).
 
 ## Documentation conventions
 

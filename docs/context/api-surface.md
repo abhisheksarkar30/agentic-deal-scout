@@ -2,12 +2,13 @@
 
 # Interfaces & Entry Points
 
-There is **no HTTP API, no MCP server, no queue, no cron, and no network client**. The interfaces in
-this plugin are: the Claude Code **hook protocol**, three **CLI entry points**, the **module
-exports** other scripts call, and the **agent↔skill JSON contract**. (`cli-and-tooling.md` was not
-generated separately — this file is its content.)
+There is **no HTTP API, no MCP server of its own, no queue, no cron, and no network client**. The
+interfaces in this plugin are: the Claude Code **hook protocol**, the native OpenCode **plugin hook
+surface** (`ctx.tool.hook("execute.before"/"execute.after")` + skill/agent transforms), three **CLI
+entry points**, the **module exports** other scripts call, and the **agent↔skill JSON contract**.
+(`cli-and-tooling.md` was not generated separately — this file is its content.)
 
-## Hook protocol
+## Claude Code hook protocol
 
 Wired in [hooks/hooks.json](../../hooks/hooks.json); implemented in
 [scripts/guard.js](../../scripts/guard.js). The guard is a **command hook**: Claude Code writes a
@@ -22,7 +23,7 @@ JSON payload to the process's **stdin** and reads the **exit code** (and stdout,
 
 | Field | Used by | Notes |
 |---|---|---|
-| `agent_type` | both | **scope gate.** Anything other than `"claude-deal-scout:deal-scout"` → allow, unconditionally ([guard.js:176](../../scripts/guard.js#L176); `run()` returns before either registry is loaded, [:315](../../scripts/guard.js#L315)) |
+| `agent_type` | both | **scope gate.** Anything other than `"agentic-deal-scout:deal-scout"` → allow, unconditionally ([guard.js:32](../../scripts/guard.js#L32), [:176](../../scripts/guard.js#L176); `run()` returns before either registry is loaded, [:315](../../scripts/guard.js#L315)) |
 | `tool_name` | `pre` | bare or MCP-prefixed; `checkTool(tool, browsers)` strips a configured prefix |
 | `tool_input.url` | `pre` | checked with `checkUrl` when present, **and required** for `navigate` (missing → exit 2, fail closed) |
 | `tool_response` (fallback `tool_result`) | `post` | walked for `http(s)://…` strings, depth ≤ 20, first 50 only |
@@ -51,6 +52,26 @@ tool.
 `navigate` / `navigate_page` **without** a `url` is a contract violation and blocks either way
 ([guard.js:102-104](../../scripts/guard.js#L102-L104)).
 
+## OpenCode plugin surface
+
+Package: [opencode/package.json](../../opencode/package.json) (ESM, zero dependencies) →
+[opencode/index.js](../../opencode/index.js) default `{ id: "deal-scout", async setup(ctx) }`.
+
+| Hook / API | Behaviour | Evidence |
+|---|---|---|
+| `ctx.skill.transform` | registers skill `find-best-deal` from `opencode/skills/find-best-deal/SKILL.md`; substitutes `${DEAL_SCOUT_ROOT}` with the repo root using forward slashes; `autoinvoke: true`; update-if-present else add | [opencode/index.js:47-59,99-103](../../opencode/index.js#L47-L59) |
+| `ctx.agent.transform` | registers flat agent `deal-scout` with `mode: subagent`, body + static `permissions` parsed verbatim from `opencode/agents/deal-scout.md`; **no `model`** assigned | [opencode/index.js:60-72,105-108](../../opencode/index.js#L60-L72) |
+| `ctx.tool.hook("execute.before")` | session agent via `ctx.session.get({sessionID})`; enforce only when `agent === "deal-scout"`; resolve registry dirs from env **inside callback after scope**; `evaluatePre`; `code === 2` → `throw new Error(reason)` | [opencode/index.js:74-93,110-119](../../opencode/index.js#L74-L93) |
+| `ctx.tool.hook("execute.after")` | same scope + per-call registry load; `evaluatePost`; `{decision:"block"}` → throw to discard the result | [opencode/index.js:121-140](../../opencode/index.js#L121-L140) |
+
+Setup reads no registry (registration survives a broken `sites/` or `browsers/` dir); a missing
+sessionID, absent/non-function `ctx.session.get`, or throwing lookup leaves the call untouched
+(residual R13). Returns a cleanup disposing both hook registrations. Tool names arrive as OpenCode
+`<server>_<tool>` (e.g. `chrome-devtools_list_pages`); `checkTool` strips `opencode_prefixes` as well
+as Claude `prefixes`. The OpenCode agent grant is the static `permissions` block in
+[opencode/agents/deal-scout.md](../../opencode/agents/deal-scout.md), not an `opencode/index.js`
+constant.
+
 ## CLI entry points
 
 All three run under plain `node`, with no arguments beyond those below, no subcommand framework,
@@ -67,7 +88,7 @@ and no `--help`.
   ([requirementFromArgv, report.js:69-75](../../scripts/report.js#L69-L75)). Absent flag →
   `requirement` is simply undefined and left out; present but unparseable → throws → exit 2.
 - Both write human-readable errors to stderr prefixed with the script name
-  (`deal-scout report: …`, `claude-deal-scout guard: …`).
+  (`deal-scout report: …`, `deal-scout guard: …`).
 - `report.js` is also importable: `require('./report').buildReport(input, adapters, saleCalendar)`
   ([report.js:94](../../scripts/report.js#L94)).
 
@@ -75,11 +96,13 @@ and no `--help`.
 
 | Module | Exports | Consumed by |
 |---|---|---|
-| [policy.js](../../scripts/policy.js#L412-L423) | `DENY_VOCABULARY`, `ADVERSARIAL_PATHS`, `MAX_URL_LENGTH`, `checkTool`, `checkUrl`, `loadSites`, `validateSites`, `loadBrowsers`, `validateBrowsers`, `sourceToBareId` | `guard.js`, `score.js`, `report.js`, tests |
+| [policy.js](../../scripts/policy.js#L422-L433) | `DENY_VOCABULARY`, `ADVERSARIAL_PATHS`, `MAX_URL_LENGTH`, `checkTool`, `checkUrl`, `loadSites`, `validateSites`, `loadBrowsers`, `validateBrowsers`, `sourceToBareId` | `guard.js`, `score.js`, `report.js`, tests |
 | [score.js](../../scripts/score.js#L493-L512) | the tunable knobs (`W_PRICE`, `W_RATING`, `MIN_RATING`, `PRIOR_MEAN`, `PRIOR_N`, `INFLATED_MRP_PCT`, `MIN_REVIEWS`, `MAX_STRING_LENGTH`, `MAX_NUMBER`), `CANDIDATE_FIELDS`, `OFFER_KINDS`, `REDACTED`, `score`, `sanitize`, `applyOffers`, `adjustedRating`, `passesMustHaves`, `validateCandidate` | `report.js`, `trust.js`, tests |
 | [history.js](../../scripts/history.js#L296-L307) | `MIN_POINTS`, `MAX_POINTS`, `BUY_WITHIN_PCT`, `IMPLAUSIBLE_BELOW_PCT`, `VERDICTS`, `CONFIDENCES`, `CAVEAT`, `analyze`, `analyzeAll`, `loadSaleCalendar` | `report.js`, tests |
 | [trust.js](../../scripts/trust.js#L414-L425) | `BRAND_CONFIDENCES`, `SIGNALS`, `DISCREDITING_SIGNALS`, `MIN_REVIEWS_READ`, `UNVERIFIED_SHARE_MAX`, `UNDERCUT_PCT`, `RATING_GAP`, `CAVEAT`, `analyze`, `analyzeAll` | `report.js`, tests |
 | [report.js](../../scripts/report.js#L101) | `buildReport` | tests |
+| [guard.js](../../scripts/guard.js#L374) | `AGENT_TYPE`, `evaluatePre`, `evaluatePost`, `collectUrls` (CLI `main()` runs only when `require.main === module`) | `opencode/index.js`, tests |
+| [opencode/index.js](../../opencode/index.js#L96) | default `{ id: "deal-scout", setup }` (OpenCode plugin entrypoint) | OpenCode runtime, tests |
 
 `MAX_REVIEWS_READ` (score.js) and `TRUST_FIELDS` are deliberately **not** exported: the first is a
 validation bound beside `MAX_NUMBER`, not a tunable, and the second is an internal list. `trust.js` is
@@ -88,14 +111,15 @@ the only module that imports from a sibling engine's public surface rather than 
 which is also why `MAX_REVIEWS_READ` sits in `score.js`: the import direction is one-way and a
 reverse import would close a require cycle.
 
-`guard.js` exports nothing and runs on import — it is a script, not a module
-([guard.js:333](../../scripts/guard.js#L333)). `report.js` guards its own entry with
-`require.main === module`, so importing it does not execute.
+`guard.js` now exports its pure evaluators and guards its own CLI with `require.main === module`
+([guard.js:372-374](../../scripts/guard.js#L372-L374)), so importing it neither reads stdin nor
+exits. `report.js` uses the same `require.main === module` guard.
 
 ## Agent ↔ skill contract
 
 The subagent returns **one fenced JSON block** with exactly three top-level keys
-([deal-scout.md](../../agents/deal-scout.md) step 6):
+([deal-scout.md](../../agents/deal-scout.md) step 6; same contract in the OpenCode copy
+[opencode/agents/deal-scout.md](../../opencode/agents/deal-scout.md)):
 
 | Key | Shape | Contract |
 |---|---|---|
@@ -107,18 +131,22 @@ The `requirement` is **not** in that JSON — the skill holds it and passes it t
 `--requirement`. This is the single most common way to silently break the pipeline
 ([§3.7 step 4](../../docs/planning/DS-1-deal-scout-plugin.md)).
 
-The subagent's own tool surface is a contract too: frontmatter `tools:` lists exactly the seven
-read-only tools of one shipped browser adapter. Both adapters exclude their own network and script
-tools — `read_network_requests` / `list_network_requests` because request data can carry session
-headers, `javascript_tool` / `evaluate_script` because they run arbitrary code in the page. That
-frontmatter is hand-written and cannot be generated; *which browser server and tool names exist* is
-configuration, in [`browsers/`](../../browsers) (two adapters ship), and the guard enforces that
-registry ([validateBrowsers, policy.js:336-392](../../scripts/policy.js#L336-L392)).
-[test/browser.test.js](../../test/browser.test.js) asserts the grant names exactly one shipped
-adapter's allow set, so the two lists cannot drift apart silently.
+The subagent's own tool surface is a contract too. On Claude Code frontmatter `tools:` lists exactly
+the seven read-only tools of one shipped browser adapter; on OpenCode the static `permissions` block
+lists deny-all followed by the same seven tools under `<opencode_prefix><tool>` action names
+(`chrome-devtools_*`). Both adapters exclude their own network and script tools —
+`read_network_requests` / `list_network_requests` because request data can carry session headers,
+`javascript_tool` / `evaluate_script` because they run arbitrary code in the page. Both grants are
+hand-written; *which browser server and tool names exist* is configuration, in
+[`browsers/`](../../browsers) (two adapters ship, each with `prefixes` and required
+`opencode_prefixes`), and the guard enforces that registry
+([validateBrowsers, policy.js:342-403](../../scripts/policy.js#L342-L403)).
+[test/browser.test.js](../../test/browser.test.js) asserts each grant names exactly one shipped
+adapter's tool set, so grants and registry cannot drift apart silently.
 
 ## Scheduled / async triggers
 
 None. Nothing runs on a timer, nothing consumes or produces a message, and no background job exists.
-Every interface above fires only as part of a single interactive `/claude-deal-scout:find-best-deal`
-run.
+Every interface above fires only as part of a single interactive
+`/agentic-deal-scout:find-best-deal` run on Claude Code or a `find-best-deal` skill session on
+OpenCode.

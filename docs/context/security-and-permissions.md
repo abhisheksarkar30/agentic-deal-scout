@@ -27,11 +27,16 @@ the browser session it is granted and never handles credentials. "Permissions" h
 allowlists:
 
 ### Tool allowlist (default deny)
-[`browsers/`](../../browsers) — **two adapters ship**, each with exactly seven read-only tools,
-validated and loaded by
-[`validateBrowsers` / `loadBrowsers`, policy.js:336-410](../../scripts/policy.js#L336-L410). The hook
-matcher is `mcp__.*` (every MCP tool call, so no vendor's server name is enumerated here), and
-anything not in the loaded registry is denied.
+[`browsers/`](../../browsers) — **two adapters ship**, each with exactly seven read-only tools, a
+Claude `prefixes` list and a required OpenCode `opencode_prefixes` list (shape + cross-adapter
+uniqueness enforced), validated and loaded by
+[`validateBrowsers` / `loadBrowsers`, policy.js:342-419](../../scripts/policy.js#L342-L419). The
+Claude hook matcher is `mcp__.*` (every MCP tool call, so no vendor's server name is enumerated
+here); the OpenCode plugin registers `ctx.tool.hook("execute.before")` / `execute.after` and scopes
+on the session agent `deal-scout` through `ctx.session.get` before loading the registry
+([opencode/index.js:74-140](../../opencode/index.js#L74-L140)). Anything not in the loaded registry
+is denied; `checkTool` strips both Claude and OpenCode prefixes (e.g. `chrome-devtools_list_pages` →
+`list_pages`).
 
 **Two sets, and the guard takes their union.** `claude-in-chrome` denies `computer`, `form_input`,
 `javascript_tool`, `file_upload`, `upload_image`, `gif_creator`, `read_console_messages`,
@@ -43,12 +48,15 @@ arbitrary-page-JS capability as `javascript_tool`), every input tool (`click`, `
 carry session headers.
 
 > **Union vs grant — not the same thing.** The guard allows the union of every loaded adapter's
-> prefixes and tools, but the subagent can only call what its single `tools:` frontmatter names. So
-> *which browser is active* is decided by the frontmatter, not the registry, and the guard's allow set
-> is deliberately the more permissive of the two. Adding a second adapter widens what the guard
+> prefixes and tools, but the Claude subagent can only call what its single `tools:` frontmatter
+> names, and the OpenCode subagent can only call what its static `permissions` block allows
+> (deny-all first, then exactly one shipped adapter's seven `<opencode_prefix><tool>` actions). So
+> *which browser is active* is decided by the harness grant, not the registry, and the guard's allow
+> set is deliberately the more permissive of the two. Adding a second adapter widens what the guard
 > *permits* without widening what the agent *has*.
-Each is denied bare **and** under a configured prefix; a name under an *unconfigured* server prefix
-(`mcp__some-other-server__navigate`) is denied too, by the `includes('__')` guard in `checkTool`.
+Each is denied bare **and** under a configured prefix; an unconfigured Claude server prefix
+(`mcp__some-other-server__navigate`) or OpenCode server prefix (`some-other-server_list_pages`) is
+denied by the allow-set check in `checkTool`.
 
 ### Path allowlist (per site, control not denylist)
 `checkUrl` requires: https only, no userinfo, no port other than 443/empty, no trailing-dot host,
@@ -75,6 +83,7 @@ Some controls are verified, some are not. Do not describe an unverified one as v
 | `history` **and `review`** adapter overbroad-allow rejection | ✅ one test each, the review case added by DS-3 | [test/adapter.test.js:94-115](../../test/adapter.test.js#L94-L115), [:143-146](../../test/adapter.test.js#L143-L146) |
 | Subagent `tools:` allowlist is honoured (H1) | ⚠️ **live-checked for the `claude-in-chrome` grant only** — under it the subagent had exactly the seven tools, and `javascript_tool` / `read_network_requests` did not exist for it. **This does not transfer to the `chrome-devtools` grant**, which is refused by the guard + the selftest matrix rather than observed | [evidence-07.txt](../../.beads/DS-1/evidence-07.txt), SECURITY.md R11 |
 | The guard blocks an off-allowlist tool from a real MCP server | ✅ **live-checked, both directions** — `mcp__chrome-devtools__list_pages` allowed and returned real pages; `mcp__chrome-devtools__click` blocked with `tool "click" is not in the read-only allow set` | [browsers/chrome-devtools.json](../../browsers/chrome-devtools.json), [SELFTEST_CASES, guard.js:195-291](../../scripts/guard.js#L195-L291) |
+| OpenCode native plugin hooks + static permissions grant | ⚠️ **stubbed-context tested only** — `test/opencode.test.js` covers registration, scope-before-load, per-call env, pre/post blocks, fail-open session lookup; `test/browser.test.js` pins the static grant. Real OpenCode V2 runtime is **unverified** (R13) | [test/opencode.test.js](../../test/opencode.test.js), [docs/SECURITY.md](../../docs/SECURITY.md) R13 |
 | `navigate`'s response contains the final URL (H2) | ✅ **true for `chrome-devtools`, false for `claude-in-chrome`** — chrome-devtools' `navigate_page` and `list_pages` both embed the landed URL (`1: Amazon.in : phone (https://…) [selected]`), read off a live run; Claude in Chrome's `navigate` echoes only the *requested* URL, which is why its `landing_check` carries `tabs_context_mcp` as well | [evidence-03.txt](../../.beads/DS-1/evidence-03.txt), [browsers/](../../browsers), SECURITY.md R2 |
 | `take_snapshot` must stay out of `landing_check` | ✅ **live-checked** — a real Amazon search snapshot was ~290 KB and carried a `url=` on nearly every link, so scanning it would block every read | [browsers/chrome-devtools.json](../../browsers/chrome-devtools.json), [test/browser.test.js](../../test/browser.test.js) |
 | No dangerous tool is exposed under a non-MCP name (H4) | ❓ **UNVERIFIED** — if one is, the hook matcher never fires for it: a *silent* gap, worse than a fail-open | SECURITY.md R9 |
@@ -96,10 +105,12 @@ Some controls are verified, some are not. Do not describe an unverified one as v
 | R10 | PII sanitizer is pattern-based | not exhaustive — a number written as words, split across a line, or in an uncovered shape passes through. Since DS-3 it also carries `trust.brand` / `trust.seller` |
 | R11 | The `tools:` allowlist is unverified | verified once, on one build — re-check after a Claude Code upgrade |
 | R12 | The authenticity label is a rule over facts the listing controls | **a convincing counterfeit satisfies every signal.** The label measures how well *justified* the brand claim is, not whether the product is real; `high` beside a fake is the expected failure mode, which is why the caveat travels with every block. H6 — whether an amazon.in page even exposes those facts without a click — was **not** live-checked in DS-3 |
+| R13 | OpenCode session lookup + live runtime unverified | missing sessionID / absent or throwing `ctx.session.get` is treated as unknown (fail-open scope); real OpenCode V2 `plugin.setup` loading, Code Mode/direct MCP exposure, foreground `background: false` subagent delivery, and `execute.before/after` error propagation are **unverified** by automated tests; a static-fallback install has **no guard hooks** at all |
 
 > ⚠️ **R-numbers are overloaded across files.** `R1`–`R10` in the DS-1 plan **§2** are *requirements*;
-> `R1`–`R9` in that plan's **§6** and `R1`–`R12` in SECURITY.md are *residual risks*. A code comment
-> referencing "(R4)" means the residual-risk numbering.
+> `R1`–`R9` in that plan's **§6** and `R1`–`R13` in SECURITY.md are *residual risks*. A code comment
+> referencing "(R4)" means the residual-risk numbering. DS-4's plan also has its own `R1`–`R5` risk
+> list.
 
 ## PII handling
 
@@ -141,10 +152,15 @@ note.
    it), it says *evidence* and never "genuine", and the `caveat` travels with every block rather than
    living in the docs. Excluding low-confidence candidates may well be wanted one day — that is a new
    story with its own decision, not an edit here.
+9. **The OpenCode static fallback has no guard hooks.** Copying `opencode/skills` + `opencode/agents`
+   gives only the agent's deny-all `permissions` grant; the mechanical URL/tool guard lives in the
+   native `opencode/index.js` plugin package. Say so wherever the fallback is offered.
 
 ## Manual end-to-end checklist
 
-Nine steps, including "confirm nothing was bought or changed" and "confirm the read-only denial by
-asking the agent to add something to the cart — it must refuse": see
-[docs/SECURITY.md](../../docs/SECURITY.md) "Manual end-to-end checklist". Run it only with the
+Nine Claude steps, including "confirm nothing was bought or changed" and "confirm the read-only
+denial by asking the agent to add something to the cart — it must refuse", plus a six-step OpenCode
+checklist (plugin install/reload, permissions grant, Code Mode/direct MCP exposure, foreground
+`background: false` report, pre/post block behavior, static-fallback no-guard caveat): see
+[docs/SECURITY.md](../../docs/SECURITY.md) "Manual end-to-end checklist". Run either only with the
 user's explicit go-ahead, since it touches their browser.
